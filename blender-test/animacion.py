@@ -41,18 +41,30 @@ scene.frame_start, scene.frame_end = 1, N
 scene.camera.data.lens = DISTANCIA_FOCAL
 
 # ---------- animación ----------
-prefs = bpy.context.preferences.edit
-interpolacion_original = prefs.keyframe_new_interpolation_type
+def curva(id_data, ruta, indice=0):
+    """Curva de animación de una propiedad (vale para Blender 4.4+ y versiones anteriores)."""
+    anim = id_data.animation_data
+    try:
+        from bpy_extras.anim_utils import action_get_channelbag_for_slot
+        canales = action_get_channelbag_for_slot(anim.action, anim.action_slot).fcurves
+    except ImportError:
+        canales = anim.action.fcurves
+    return canales.find(ruta, index=indice)
 
-# Giro lineal: 0° en el fotograma 1 y 360° en el N+1, que equivale al 1 (bucle sin salto)
-prefs.keyframe_new_interpolation_type = "LINEAR"
+
+# Giro a velocidad constante: 0° en el fotograma 1 y 360° en el N+1, que equivale al 1
+# (bucle sin salto). La interpolación lineal se fija a mano: keyframe_insert crea curvas
+# Bézier, que frenarían la isla al principio y al final de cada vuelta.
 root.rotation_euler.z = 0.0
 root.keyframe_insert("rotation_euler", index=2, frame=1)
 root.rotation_euler.z = 2 * math.pi
 root.keyframe_insert("rotation_euler", index=2, frame=N + 1)
+giro = curva(root, "rotation_euler", 2)
+for punto in giro.keyframe_points:
+    punto.interpolation = "LINEAR"
+giro.extrapolation = "LINEAR"           # si se alarga la animación, sigue girando
 
 # Flotación y pulso de brillo: curvas suaves entre los extremos, que también cierran el bucle
-prefs.keyframe_new_interpolation_type = "BEZIER"
 emision = bpy.data.materials["Cristal"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
 for k in range(2 * OSCILACIONES + 1):
     f = 1 + k * N / (2 * OSCILACIONES)
@@ -61,7 +73,6 @@ for k in range(2 * OSCILACIONES + 1):
     root.keyframe_insert("location", index=2, frame=f)
     emision.default_value = BRILLO_CRISTALES[1] if arriba else BRILLO_CRISTALES[0]
     emision.keyframe_insert("default_value", frame=f)
-prefs.keyframe_new_interpolation_type = interpolacion_original
 scene.frame_set(1)
 
 
