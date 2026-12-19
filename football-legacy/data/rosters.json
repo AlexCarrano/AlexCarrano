@@ -1,0 +1,165 @@
+{
+  "data_version": "1.0",
+  "note": "Plantillas de referencia histórica para prototipo. Nombres de jugadores reales; escudos, equipaciones, imágenes y competiciones requieren licencias o permisos para distribución comercial. No implica afiliación oficial.",
+  "teams": [
+    {
+      "id": "argentina_2022",
+      "name": "Argentina",
+      "short": "ARG",
+      "country": "Argentina",
+      "primary_color": "#75AADB",
+      "secondary_color": "#FFFFFF",
+      "formation": "4-3-3",
+      "kit": {
+        "pattern": "vertical_stripes",
+        "stripes": 6,
+        "socks_color": "#FFFFFF"
+      },
+      "players": [
+        {
+          "name": "Emiliano Martínez",
+          "number": 23,
+          "position": "GK",
+          "rating": 86
+        },
+        {
+          "name": "Nahuel Molina",
+          "number": 26,
+          "position": "RB",
+          "rating": 80
+        },
+        {
+          "name": "Cristian Romero",
+          "number": 13,
+          "position": "CB",
+          "rating": 84
+        },
+        {
+          "name": "Nicolás Otamendi",
+          "number": 19,
+          "position": "CB",
+          "rating": 82
+        },
+        {
+          "name": "Nicolás Tagliafico",
+          "number": 3,
+          "position": "LB",
+          "rating": 80
+        },
+        {
+          "name": "Rodrigo De Paul",
+          "number": 7,
+          "position": "CM",
+          "rating": 84
+        },
+        {
+          "name": "Enzo Fernández",
+          "number": 24,
+          "position": "CM",
+          "rating": 83
+        },
+        {
+          "name": "Alexis Mac Allister",
+          "number": 20,
+          "position": "CM",
+          "rating": 82
+        },
+        {
+          "name": "Ángel Di María",
+          "number": 11,
+          "position": "RW",
+          "rating": 85
+        },
+        {
+          "name": "Julián Álvarez",
+          "number": 9,
+          "position": "ST",
+          "rating": 84
+        },
+        {
+          "name": "Lionel Messi",
+          "number": 10,
+          "position": "CF",
+          "rating": 94
+        }
+      ]
+    },
+    {
+      "id": "france_2022",
+      "name": "Francia",
+      "short": "FRA",
+      "country": "Francia",
+      "primary_color": "#183A8F",
+      "secondary_color": "#FFFFFF",
+      "formation": "4-2-3-1",
+      "players": [
+        {
+          "name": "Hugo Lloris",
+          "number": 1,
+          "position": "GK",
+          "rating": 84
+        },
+        {
+          "name": "Jules Koundé",
+          "number": 5,
+          "position": "RB",
+          "rating": 83
+        },
+        {
+          "name": "Raphaël Varane",
+          "number": 4,
+          "position": "CB",
+          "rating": 84
+        },
+        {
+          "name": "Dayot Upamecano",
+          "number": 18,
+          "position": "CB",
+          "rating": 82
+        },
+        {
+          "name": "Theo Hernández",
+          "number": 22,
+          "position": "LB",
+          "rating": 85
+        },
+        {
+          "name": "Aurélien Tchouaméni",
+          "number": 8,
+          "position": "DM",
+          "rating": 84
+        },
+        {
+          "name": "Adrien Rabiot",
+          "number": 14,
+          "position": "CM",
+          "rating": 82
+        },
+        {
+          "name": "Ousmane Dembélé",
+          "number": 11,
+          "position": "RW",
+          "rating": 85
+        },
+        {
+          "name": "Antoine Griezmann",
+          "number": 7,
+          "position": "AM",
+          "rating": 88
+        },
+        {
+          "name": "Kylian Mbappé",
+          "number": 10,
+          "position": "LW",
+          "rating": 93
+        },
+        {
+          "name": "Olivier Giroud",
+          "number": 9,
+          "position": "ST",
+          "rating": 83
+        }
+      ]
+    }
+  ]
+}
