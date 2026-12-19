@@ -4,41 +4,67 @@
 
 Juego de fútbol 3D original centrado en el ritmo clásico: control preciso, pases asistidos, barra de potencia y cámara de retransmisión lateral.
 
+![Menús](docs/menus.jpg)
+
 ## Abrir el proyecto
 1. Instala Godot 4.3 o posterior.
 2. Importa `football-legacy/project.godot`.
-3. Ejecuta con F5. En el menú elige equipo local (tú), visitante (CPU), dificultad, duración, estadio y hora del partido. El estadio de fondo cambia al momento. «Ver plantillas» abre el visor de jugadores.
+3. Ejecuta con F5. El menú principal ofrece:
+   - **Partido amistoso**: eliges los dos equipos (con su escudo y sus medias de ataque, medio y defensa), la dificultad, la duración, el estadio, la hora y la cámara. El estadio de fondo cambia al momento. Después ajustas la alineación.
+   - **Copa**: cuatro equipos por eliminatorias (semifinal y final). El otro cruce se juega a la vez y, si un partido acaba en empate, se decide en los penaltis.
+   - **Plantillas**: el visor de jugadores.
+   - **Opciones**: cámara, nombre sobre el jugador, radar y tabla de controles.
+   - «Liga» y «Master League» aparecen como próximamente.
 
-## Controles (teclado)
-| Tecla | Con balón | Sin balón (defendiendo) |
-|---|---|---|
-| WASD / Flechas | Conducir | Moverse |
-| Shift | Sprint (toques más largos) | Sprint |
-| Espacio | Tiro: mantén para cargar potencia y apunta con la dirección | Entrada |
-| E | Pase raso al compañero en la dirección indicada | Mantener: presión al poseedor |
-| Q | Pase alto / centro | — |
-| Tab | — | Cambiar al jugador más cercano al balón |
-| Esc | Volver al menú | |
+## Controles
+| Teclado | Mando | Con balón | Sin balón (defendiendo) |
+|---|---|---|---|
+| WASD / Flechas | Stick izquierdo / cruceta | Conducir | Moverse |
+| Mayús | RB / RT | Esprintar: el balón se adelanta a toques | Esprintar |
+| Espacio | X | Tiro: mantén para cargar potencia y apunta con la dirección | Entrada |
+| E | A | Pase raso al compañero en la dirección indicada | Mantener: presión al poseedor |
+| R | Y | Pase al hueco, por delante del compañero | — |
+| Q | B | Pase alto / centro | — |
+| Tab | LB | — | Cambiar al jugador más cercano al balón |
+| Esc | Start | Pausa | Pausa |
 
-Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecla se golpea al primer toque.
+Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecla se golpea al primer toque. Si lo sueltas cuando el balón va por delante tras un toque largo, el golpeo sale en cuanto el jugador lo alcanza. Los botones del mando siguen la distribución habitual de los mandos tipo Xbox; no se han probado con un mando físico.
+
+En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cámara, ver los controles o abandonar el partido.
 
 ## Qué incluye
 ### Juego
 - **Campo reglamentario** (105 × 68 m): bandas, líneas de meta, medio campo, círculo central, áreas, puntos de penalti, semicírculos, esquinas con banderines. Suelo con colisión física.
 - **Porterías** con postes y larguero sólidos (el balón rebota) y red que lo frena.
 - **Balón** de tamaño real (radio 11 cm, 430 g), bote, resistencia a la rodadura y efecto de giro visible.
-- **Posesión y conducción**: el balón va pegado al pie y se aleja más al esprintar. Disputas 1 contra 1 según los atributos de defensa y regate, y entradas con riesgo de quedarse tirado.
-- **Tiro** con potencia, puntería afectada por el atributo de tiro, la presión rival y el exceso de potencia (se puede ir por encima del larguero).
-- **Pases** raso y alto con receptor asistido y adelantado al movimiento; el control cambia al receptor automáticamente.
-- **IA**: bloque que bascula con el balón, presión, cobertura, conducción evitando rivales, decisión de pase/tiro según la situación. Porteros que se colocan, salen, atajan, rechazan y sacan.
+- **Posesión y conducción**:
+  - al trote, el balón va pegado al pie;
+  - al esprintar, el jugador se lo adelanta a toques: sale por delante y lo vuelve a alcanzar. Entre toque y toque no se puede golpear, se gira peor y es más fácil que te lo quiten. Cuanto mejor regateador, más cortos y seguidos son los toques.
+  - Disputas 1 contra 1 según los atributos de defensa y regate, y entradas con riesgo de quedarse tirado.
+- **Tiro** con potencia. La puntería depende del atributo de tiro, la presión rival, la distancia, el cansancio y el exceso de potencia (se puede ir por encima del larguero). Los tiros fuertes llevan algo de efecto.
+- **Pases**:
+  - raso, alto y al hueco, con receptor asistido y adelantado al movimiento; el control cambia al receptor automáticamente;
+  - el pase raso llega más vivo cuanto más se carga;
+  - el pase al hueco va al espacio por delante del compañero y la IA también lo usa;
+  - los centros desde la banda llevan efecto hacia la portería.
+- **Física del balón**: resistencia del aire (frena más cuanto más rápido va), efecto lateral en el aire, rozamiento del césped y bote algo más vivo. Antes de golpear un balón alto se simula su vuelo con las mismas cuentas del partido, así que cae donde se apunta (en las pruebas, a menos de 1 m de media).
+- **Energía**: correr cansa y esprintar, el triple (menos cuanto mejor físico); andar apenas recupera, y en el descanso se recupera algo. El cansancio se acumula: en las pruebas, al final del partido los defensas rondan el 75 %, los medios el 65 % y los delanteros la mitad, y el que más esprinta acaba peor. El desgaste se adapta a la duración elegida. Cansado, el jugador corre menos y pierde precisión. La barra está bajo el nombre del jugador controlado.
+- **Alineación y sistemas**: siete sistemas (4-4-2, 4-3-3, 4-2-3-1, 4-1-2-1-2, 4-5-1, 3-5-2 y 5-3-2) en una pizarra. Al elegir un sistema, cada jugador va al puesto más parecido al suyo. Pulsando dos jugadores se intercambian, y se ve si juegan en su puesto, se adaptan o están fuera de sitio. La ficha muestra un hexágono con velocidad, tiro, pase, regate, defensa y físico. El sistema se puede cambiar en la pausa. La CPU juega con el sistema de su equipo.
+- **IA**: bloque que bascula con el balón, presión, cobertura, conducción evitando rivales, decisión de pase, pase al hueco o tiro según la situación. Porteros que se colocan, salen, atajan, rechazan y sacan. Que el portero pare depende de por dónde pasa el balón respecto a su cuerpo, de su velocidad y de la calidad del portero.
 - **Reglas**: goles, saques de banda (con el balón sobre la cabeza), de puerta, de esquina y de centro; dos partes con descanso y final.
 - **Datos**: carga `data/rosters.json` (plantillas completas) y `data/teams.json` (equipos genéricos con plantilla generada). Los atributos se derivan de la valoración y la posición si el JSON no los trae.
-- **Interfaz**: marcador, reloj de partido, barra de potencia, nombre del jugador controlado, indicador bajo sus pies y radar.
+- **Interfaz**:
+  - marcador con los escudos de los equipos (dibujados con los colores de la camiseta), reloj y parte;
+  - apellido y flecha sobre el jugador controlado (se ocultan en el primer plano del gol);
+  - ficha abajo a la izquierda con su puesto, dorsal, nombre, energía y potencia del golpeo;
+  - radar abajo en el centro.
+- **Cámaras**: amplia (todo el ancho del campo), normal (la de serie) y cercana. Se eligen al preparar el partido, en Opciones o en la pausa. Las tres se han comprobado contra la geometría de los cuatro estadios para que no atraviesen ninguna grada.
+- **Final del partido**: resultado con goleadores y minuto, posesión, tiros, tiros a puerta y córneres. En el amistoso se puede jugar la revancha; en la copa se vuelve al cuadro.
 
 ### Apartado visual
 ![Primer plano de un gol](docs/captura-gol.jpg)
 
-- **Futbolista con esqueleto** (38 huesos) generado por script en Blender y exportado a GLB. Cuerpo con proporciones reales y estatura propia de cada jugador.
+- **Futbolista con esqueleto** (38 huesos) generado por script en Blender y exportado a GLB. Las proporciones son compactas y robustas: piernas y cuello más cortos, tronco, hombros y caderas más anchos, miembros más gruesos y cabeza algo mayor. La malla mide 1,70 m. Cada jugador conserva su estatura relativa: la ficha de 1,80 m equivale a la malla base.
 - **Cabeza realista** basada en la malla de dominio público (CC0) *Human Base Meshes* de Blender Studio, encajada en el cuello del cuerpo y con ojos propios. Tiene 11 rasgos ajustables (formas clave): nariz grande, chata o fina; mandíbula ancha; mentón marcado; pómulos altos; cejas prominentes; cara alargada o redonda; labios gruesos y orejas grandes. Hay 6 tonos de piel y 5 colores de ojos.
 - **Rostros genéricos y estables**: el aspecto se deriva del nombre del jugador, así que siempre sale igual, y no reproduce la imagen de personas reales. Cada dato puede fijarse en el JSON (ver abajo).
 - **Pelo**: 8 peinados (corto, peinado, rapado, rizado, cresta, melena, coleta, calvo) y 4 tipos de vello facial (barba corta, barba, perilla, bigote) con el borde fundido con la piel. Hay 6 colores de pelo.
@@ -119,8 +145,9 @@ godot --headless --fixed-fps 60 -- --autotest                 # CPU contra CPU, 
 godot --headless --fixed-fps 60 -- --autotest --human         # el local recibe pulsaciones simuladas
 godot --headless --fixed-fps 60 -- --autotest --teams=3,2     # equipos por índice (local,visitante)
 godot --headless --fixed-fps 60 -- --autotest --stadium=2 --time=2   # estadio 0-3 y hora 0 día, 1 atardecer, 2 noche
+godot --headless --fixed-fps 60 -- --autotest --half=180      # partes de 180 s, como la duración de serie
 ```
-Imprime los eventos del partido, estadísticas y el resultado final, y sale con error si el balón abandona el mundo. `--stadium=` y `--time=` también sirven al abrir el juego normal: el menú arranca con ese estadio y esa hora.
+Imprime los eventos del partido, las estadísticas, el registro de goles, la energía de cada línea en el descanso y al final, y el resultado. También da el error medio y máximo de caída de los balones altos. Sale con error si el balón abandona el mundo. `--stadium=`, `--time=` y `--camera=` (0 amplia, 1 normal, 2 cercana) también sirven al abrir el juego normal.
 
 Las capturas necesitan ventana, no `--headless`:
 ```
@@ -129,6 +156,8 @@ godot --fixed-fps 60 -- --autotest --introshot --shot=intro.png   # en mitad de 
 godot --fixed-fps 60 -- --autotest --netshot --shot=red.png       # primer gol, con la red en su máxima comba
 godot --fixed-fps 60 -- --autotest --human --goalshot --shot=gol.png  # primer plano del primer gol
 godot -- --viewer=0,9,0,2.5 --shot=jugador.png                    # visor: equipo,jugador,ángulo,distancia
+godot -- --uishot=alineacion --shot=menu.png                       # pantallas: menu, amistoso, copa, alineacion,
+                                                                   # opciones, cuadro, partido, pausa, resultado
 ```
 
 ## Regenerar los recursos
@@ -146,8 +175,14 @@ blender -b --disable-autoexec --python tools/blender/extract_head.py -- ruta/hum
 ## Estructura
 ```
 scenes/main.tscn             Escena principal
-scripts/main.gd              Partido: fases, reglas, posesión, control humano, IA, cámara, HUD, menú, visor
-scripts/footballer.gd        Futbolista: datos, movimiento con inercia, colocación por posición
+scripts/main.gd              Partido: fases, reglas, posesión, física del balón, control humano, IA, cámara,
+                             flujo de pantallas, pausa, visor
+scripts/footballer.gd        Futbolista: datos, movimiento con inercia, energía, puesto en el sistema
+scripts/formations.gd        Sistemas de juego, abreviaturas de puesto y reparto automático de jugadores
+scripts/camera_rig.gd        Tipos de cámara de juego
+scripts/cup.gd               Copa: sorteo, cuadro, simulación del otro cruce y penaltis
+scripts/ui/                  Menú principal, preparación del partido, alineación, copa, opciones, pausa,
+                             marcador del partido, resultado final, escudos y estilo común
 scripts/player_visual.gd     Modelo animado: mallas, materiales, AnimationTree, acciones
 scripts/player_look.gd       Aspecto del jugador (piel, pelo, rasgos, estatura...) y lectura del bloque "look"
 scripts/secondary_motion.gd  Mirada, pelo y faldón con muelles
@@ -171,16 +206,16 @@ data/                        Equipos
 ## Límites actuales
 - El pelo son capas sobre el cuero cabelludo (no mechones sueltos). Solo la melena, la coleta y el faldón tienen física; el resto de la ropa se mueve con el esqueleto.
 - Sin animación facial (parpadeo, boca) ni texturas de piel.
-- Sin faltas, fueras de juego, tarjetas, cambios ni penaltis.
+- Sin faltas, fueras de juego, tarjetas ni cambios: las plantillas tienen once jugadores y no hay suplentes. Los penaltis de la copa se simulan, no se juegan.
 - Los equipos no cambian de campo en el descanso.
-- Solo teclado, para un jugador.
+- Un solo jugador humano. El mando está configurado pero no se ha probado con uno físico.
 - El público son siluetas dibujadas sobre planos que miran al campo, no modelos 3D. Los focos de noche son luces direccionales: los jugadores tienen una sola sombra, no una por torre.
-- El equilibrio de la IA se ha ajustado con partidos simulados; hay que afinarlo jugando.
+- El equilibrio de la IA se ha ajustado con partidos simulados (de CPU contra CPU con partes de 180 s salen de 1 a 4 goles); hay que afinarlo jugando.
 
 ## Derechos y créditos
 - La cabeza base procede de *Human Base Meshes* de Blender Studio, publicada como CC0 1.0 (dominio público).
 - Los números y letras de los dorsales y los anuncios de las vallas se generan con Noto Sans (SIL Open Font License 1.1).
-- Los estadios son diseños originales y los patrocinadores de las vallas son marcas inventadas. No se ha extraído ni usado contenido de otros juegos.
+- Los estadios, los menús, el marcador y los escudos son diseños originales, y los patrocinadores de las vallas son marcas inventadas. No se ha extraído ni usado contenido de otros juegos: las referencias de otros juegos solo se han usado para estudiar el ritmo y el manejo.
 - Las plantillas de `rosters.json` usan nombres reales como datos de referencia para un prototipo privado. Los rostros son genéricos y no reproducen a esas personas. Para distribuir el juego hacen falta licencias de nombres, imágenes y equipaciones, o sustituirlas por equipos ficticios (como los de `teams.json`).
 
 ## Exportación

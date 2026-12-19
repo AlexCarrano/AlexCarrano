@@ -877,7 +877,7 @@ def build_brows(head, m_hair):
 SLEEVE_LEN = 0.165   # largo de la manga desde el hombro, a lo largo del brazo
 HEM_Z = 0.86
 SHORTS_TOP = 1.005
-SHORTS_LEG_Z = 0.655
+SHORTS_LEG_Z = 0.615     # pantalón largo, a un palmo de la rodilla
 SOCK_TOP = 0.455
 NECK_RX, NECK_RY, NECK_TILT = 0.068, 0.072, 0.15
 
@@ -1094,7 +1094,7 @@ def build_shorts(body, m_shorts):
     for side in (1, -1):
         base = len(pts)
         pts.append((Vector((0.100 * side, -0.002, 0.82)), (0.124, 0.126)))
-        pts.append((Vector((0.104 * side, -0.008, 0.62)), (0.114, 0.114)))
+        pts.append((Vector((0.104 * side, -0.008, 0.575)), (0.117, 0.117)))
         edges += [(1, base), (base, base + 1)]
     shorts = skin_mesh("Pantalon", pts, edges, 1, levels=3)
     cut(shorts, Vector((0, 0, SHORTS_TOP)), Vector((0, 0, 1)))
@@ -1131,7 +1131,7 @@ def build_shorts(body, m_shorts):
         return stripe, hem
 
     set_masks(shorts, masks, fold_shade(amount))
-    cylindrical_uv(shorts, 0.62, 1.02)
+    cylindrical_uv(shorts, 0.58, 1.02)
     return shorts
 
 
@@ -1555,6 +1555,233 @@ def rig_character(parts):
             bind(o, arm)
 
 
+# ---------------------------------------------------------------- proporciones
+# Todo se modela con las medidas de referencia de arriba (adulto de 1,80 m). Con los pesos ya
+# puestos, el cuerpo se recompone con estas proporciones: más bajo y robusto, con piernas y cuello
+# más cortos, hombros y pecho más anchos, brazos y piernas más gruesos y la cabeza algo mayor.
+# Cada hueso tiene su transformación y cada vértice se mueve con la mezcla de las de sus huesos
+# (también los shape keys), así que ropa, pelo y rasgos de la cara siguen encajando. Las
+# animaciones se escriben en medidas de referencia y adapt_spec() las lleva a las nuevas.
+BUILD = dict(
+    leg_len=0.90,      # muslo + espinilla (el pie conserva su tamaño)
+    torso_len=0.97,    # cadera -> hombros
+    neck_len=0.78,
+    head=1.06,         # escala de la cabeza, con pelo, ojos y barba
+    arm_len=0.95,      # brazo + antebrazo (la mano conserva su tamaño)
+    hips_w=1.08,       # anchura de cadera; también separa un poco las piernas
+    waist_w=1.10,
+    chest_w=1.15,      # pecho y hombros
+    hips_d=1.05,       # profundidad
+    chest_d=1.09,
+    neck_thick=0.10,   # engrosamiento extra en mitad del cuello
+)
+# Grosor de cada tramo a lo largo del hueso (0 = cabeza del hueso, 1 = cola).
+LIMB_THICK = {
+    "thigh": [(0.0, 1.13), (0.5, 1.15), (1.0, 1.08)],
+    "shin": [(0.0, 1.08), (0.3, 1.15), (0.85, 1.05), (1.0, 1.0)],
+    "upper_arm": [(0.0, 1.16), (0.5, 1.17), (1.0, 1.10)],
+    "forearm": [(0.0, 1.10), (0.3, 1.13), (1.0, 1.04)],
+    "hand": [(0.0, 1.04), (1.0, 1.04)],
+}
+HIPS_REF_Z = 0.94
+NECK_REF = (Vector((0, 0.012, 1.47)), Vector((0, 0.018, 1.585)))   # cabeza y cola del hueso neck
+HIP_NEW_Z = 0.09 + (HIP_J.z - 0.09) * BUILD["leg_len"]              # el tobillo no cambia de altura
+HIPS_NEW_Z = HIP_NEW_Z + (HIPS_REF_Z - HIP_J.z) * BUILD["torso_len"]
+
+
+def smooth_table(table, x):
+    """Como interp_table, pero con transiciones suaves entre puntos (sin aristas en la superficie)."""
+    if x <= table[0][0]:
+        return table[0][1]
+    for (x0, y0), (x1, y1) in zip(table, table[1:]):
+        if x <= x1:
+            return lerp(y0, y1, smoothstep(x0, x1, x))
+    return table[-1][1]
+
+
+def torso_map(co):
+    """Tronco: más ancho y profundo según la altura, y algo más corto."""
+    B = BUILD
+    sx = smooth_table([(0.94, B["hips_w"]), (1.13, B["waist_w"]), (1.32, B["chest_w"])], co[2])
+    sy = smooth_table([(0.94, B["hips_d"]), (1.13, (B["hips_d"] + B["chest_d"]) * 0.5), (1.32, B["chest_d"])], co[2])
+    return Vector((co[0] * sx, co[1] * sy, HIPS_NEW_Z + (co[2] - HIPS_REF_Z) * B["torso_len"]))
+
+
+NECK_HEAD_NEW = torso_map(NECK_REF[0])
+NECK_TAIL_NEW = NECK_HEAD_NEW + (NECK_REF[1] - NECK_REF[0]) * BUILD["neck_len"]
+
+
+def head_map(co):
+    """Cabeza (y todo lo que va con ella): escala uniforme sobre la base del cráneo."""
+    return NECK_TAIL_NEW + (Vector(co) - NECK_REF[1]) * BUILD["head"]
+
+
+def neck_map(co):
+    """Cuello: pasa del tronco (abajo) a la cabeza (arriba), algo más corto y más grueso."""
+    t = smoothstep(NECK_REF[0].z, NECK_REF[1].z, co[2])
+    p = torso_map(co).lerp(head_map(co), t)
+    axis = Vector((0.0, lerp(NECK_REF[0].y, NECK_REF[1].y, t), co[2]))
+    a = torso_map(axis).lerp(head_map(axis), t)
+    u = min(max((co[2] - NECK_REF[0].z) / (NECK_REF[1].z - NECK_REF[0].z), 0.0), 1.0)
+    k = 1.0 + BUILD["neck_thick"] * math.sin(math.pi * u) ** 2
+    d = p - a
+    return Vector((a.x + d.x * k, a.y + d.y * k, p.z))
+
+
+def limb_map(h, t, h2, t2, thick):
+    """Tramo de brazo o pierna: se lleva del hueso (h, t) al (h2, t2) y engorda según 'thick'."""
+    d, d2 = t - h, t2 - h2
+    L, L2 = d.length, d2.length
+    dn, dn2 = d / L, d2 / L2
+    rot = dn.rotation_difference(dn2)
+
+    def fn(co):
+        rel = Vector(co) - h
+        s = rel.dot(dn)
+        perp = rel - dn * s
+        k = smooth_table(thick, min(max(s / L, 0.0), 1.0))
+        return h2 + dn2 * (s / L * L2) + (rot @ perp) * k
+    return fn
+
+
+def new_skeleton():
+    """Posición nueva de cada articulación de las extremidades (lado izquierdo; la derecha es simétrica)."""
+    B = BUILD
+    sj = torso_map(SHOULDER_J)
+    elbow = sj + ARM_DIR * ((ELBOW - SHOULDER_J).length * B["arm_len"])
+    wrist = elbow + ARM_DIR * ((WRIST - ELBOW).length * B["arm_len"])
+    fingers = wrist + (FINGERS - WRIST)
+    ankle = Vector((ANKLE.x * B["hips_w"], ANKLE.y, ANKLE.z))
+    knee = ankle + Vector((KNEE.x * B["hips_w"] - ankle.x, (KNEE.y - ANKLE.y) * B["leg_len"], (KNEE.z - ANKLE.z) * B["leg_len"]))
+    hip = Vector((HIP_J.x * B["hips_w"], HIP_J.y, HIP_NEW_Z))
+    shift = ankle - ANKLE
+    return {"shoulder": sj, "elbow": elbow, "wrist": wrist, "fingers": fingers, "hip": hip, "knee": knee, "ankle": ankle,
+            "ball": BALL + shift, "toe": TOE + shift, "foot_shift": shift}
+
+
+SKEL_NEW = new_skeleton()
+
+
+def mirror_x(v, side):
+    return Vector((v.x * side, v.y, v.z))
+
+
+def bone_maps():
+    """Nombre del hueso -> función que lleva un punto de la pose de referencia a la nueva."""
+    S = SKEL_NEW
+    maps = {}
+    for n in ("hips", "spine", "chest", "shoulder_L", "shoulder_R", "hem_F", "hem_B", "hem_L", "hem_R"):
+        maps[n] = torso_map
+    maps["neck"] = neck_map
+    for n in ("head", "hair_1", "hair_2", "hair_3", "tail_1", "tail_2", "tail_3"):
+        maps[n] = head_map
+    for s, side in (("L", 1.0), ("R", -1.0)):
+        def m(v):
+            return mirror_x(v, side)
+        chains = [("upper_arm", SHOULDER_J, ELBOW, S["shoulder"], S["elbow"]),
+                  ("forearm", ELBOW, WRIST, S["elbow"], S["wrist"]),
+                  ("hand", WRIST, FINGERS, S["wrist"], S["fingers"]),
+                  ("thigh", HIP_J, KNEE, S["hip"], S["knee"]),
+                  ("shin", KNEE, ANKLE, S["knee"], S["ankle"])]
+        for name, h, t, h2, t2 in chains:
+            maps["%s_%s" % (name, s)] = limb_map(m(h), m(t), m(h2), m(t2), LIMB_THICK[name])
+        shift = m(S["foot_shift"])
+        for name in ("foot", "toe"):
+            maps["%s_%s" % (name, s)] = lambda co, sh=shift: Vector(co) + sh
+    return maps
+
+
+def reproportion(parts):
+    """Aplica las proporciones de BUILD a todas las mallas (con sus shape keys) y al esqueleto."""
+    arm = parts["rig"]
+    maps = bone_maps()
+    for o in bpy.data.objects:
+        if o.type != "MESH":
+            continue
+        me = o.data
+        fns = [maps.get(g.name) for g in o.vertex_groups]
+        weights = [[(g.group, g.weight) for g in v.groups if g.weight > 0.0 and fns[g.group] is not None] for v in me.vertices]
+
+        def deform(i, co):
+            ws = weights[i]
+            if not ws:
+                return Vector(co)
+            out, tot = Vector(), 0.0
+            for gi, w in ws:
+                out += fns[gi](co) * w
+                tot += w
+            return out / tot
+
+        if me.shape_keys:
+            for kb in me.shape_keys.key_blocks:
+                new = [deform(i, kb.data[i].co) for i in range(len(kb.data))]
+                for i, c in enumerate(new):
+                    kb.data[i].co = c
+        new = [deform(v.index, v.co) for v in me.vertices]
+        for v, c in zip(me.vertices, new):
+            v.co = c
+        me.update()
+    # Esqueleto: cada hueso con la transformación de su zona
+    S = SKEL_NEW
+    joints = {}
+    for s, side in (("L", 1.0), ("R", -1.0)):
+        def m(v):
+            return mirror_x(v, side)
+        joints.update({
+            "upper_arm_" + s: (m(S["shoulder"]), m(S["elbow"])), "forearm_" + s: (m(S["elbow"]), m(S["wrist"])),
+            "hand_" + s: (m(S["wrist"]), m(S["fingers"])), "thigh_" + s: (m(S["hip"]), m(S["knee"])),
+            "shin_" + s: (m(S["knee"]), m(S["ankle"])), "foot_" + s: (m(S["ankle"]), m(S["ball"])),
+            "toe_" + s: (m(S["ball"]), m(S["toe"]))})
+    activate(arm)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    old = {b.name: (b.head.copy(), b.tail.copy()) for b in eb}
+    for b in eb:
+        if b.name == "root":
+            continue
+        h, t = old[b.name]
+        if b.name in joints:
+            nh, nt = joints[b.name]
+        else:
+            # Los huesos finales (hair_end, hem_F_end...) siguen a su padre.
+            owner = b.parent.name if b.name.endswith("_end") else b.name
+            fn = maps.get(owner, torso_map)
+            nh, nt = fn(h), fn(t)
+        b.head, b.tail = nh, nt
+        b.roll = 0.0
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print("proporciones: estatura %.3f m, ojos %.3f m, cadera %.3f m" % (
+        head_map(Vector((0, 0, HEAD_TOP))).z, head_map(Vector((0, EYE_Y, EYE_Z))).z, HIP_NEW_Z))
+
+
+def contact_ankle_z(pitch):
+    """Altura del tobillo con el pie apoyado de puntera (pitch > 0) o de talón (pitch < 0)."""
+    if pitch > 0.0:
+        return foot_from_ball(Vector((0.0, 0.0, 0.09)) + BALL_OFF, pitch, 0.0).z
+    if pitch < 0.0:
+        return foot_from_heel(Vector((0.0, 0.0, 0.09)) + HEEL_PT, pitch, 0.0).z
+    return 0.09
+
+
+def adapt_spec(spec):
+    """Lleva una pose escrita con las medidas de referencia a las proporciones de BUILD: pasos y
+    alturas del pie según el largo de pierna, manos según el largo de brazo y desde el hombro nuevo."""
+    B = BUILD
+    out = dict(spec)
+    out["hips_pos"] = spec["hips_pos"] * B["leg_len"]
+    for s, side in (("L", 1.0), ("R", -1.0)):
+        f = dict(spec["foot_" + s])
+        a = f["ankle"]
+        zc = contact_ankle_z(f.get("pitch", 0.0))
+        z = a.z if a.z <= zc else zc + (a.z - zc) * B["leg_len"]
+        f["ankle"] = Vector((a.x * B["hips_w"], a.y * B["leg_len"], z))
+        out["foot_" + s] = f
+        h = dict(spec["hand_" + s])
+        h["pos"] = mirror_x(SKEL_NEW["shoulder"], side) + (h["pos"] - mirror_x(SHOULDER_J, side)) * B["arm_len"]
+        out["hand_" + s] = h
+    return out
+
+
 # ---------------------------------------------------------------- animaciones
 FPS = 30
 LOOP_FRAMES = 20          # todos los ciclos de locomoción duran lo mismo para mezclarse en fase
@@ -1676,6 +1903,7 @@ class PoseSolver:
         return (self.tail[name] - self.head[name]).length
 
     def solve(self, spec):
+        spec = adapt_spec(spec)
         H, D, P = self.head, {}, {}
         D["root"] = Quaternion()
         P["root"] = H["root"].copy()
@@ -2351,6 +2579,7 @@ def main():
     body, head, arm = parts["body"], parts["head"], parts["rig"]
     rig_character(parts)
     hide_covered_body(body)
+    reproportion(parts)
     only = None
     for a in ARGS:
         if a.startswith("anims="):
@@ -2373,6 +2602,13 @@ def main():
         hair = {o.name: o for o in parts["hairs"]}
         base = [o for o in meshes if not (o.name.startswith("Pelo_") or o.name.startswith("Barba_") or o.name == "Guantes")]
         show_only(meshes, base + [hair["Pelo_corto"]])
+    # Las cámaras de las vistas previas se escribieron para las medidas de referencia.
+    dz = head_map(Vector((0, EYE_Y, EYE_Z))).z - EYE_Z   # la cara baja con las proporciones nuevas
+    bz = HIPS_NEW_Z - HIPS_REF_Z
+
+    def up(p, d):
+        return (p[0], p[1], p[2] + d)
+
     if "poses" in ARGS:
         shots = [("sprint_loop", 3), ("sprint_loop", 13), ("jog_loop", 5), ("walk_loop", 4), ("kick_shot_R", 4), ("kick_shot_R", 7),
                  ("kick_shot_R", 11), ("kick_pass_R", 6), ("header", 9), ("tackle_R", 8), ("gk_dive_L", 14), ("gk_idle_loop", 0),
@@ -2381,17 +2617,20 @@ def main():
             if name not in bpy.data.actions:
                 continue
             pose_at(arm, name, f)
-            render_view(cam, "pose_%s_%02d" % (name, f), (3.2, -3.0, 1.3), (0, 0, 0.85), lens=55, res=(400, 500))
+            render_view(cam, "pose_%s_%02d" % (name, f), up((3.2, -3.0, 1.3), bz), up((0, 0, 0.85), bz), lens=55, res=(400, 500))
         arm.animation_data.action = None
+        for pb in arm.pose.bones:  # sin acción, la última pose se queda puesta: volver a la de reposo
+            pb.rotation_quaternion = Quaternion()
+            pb.location = Vector()
         scene.frame_set(0)
     if "preview" in ARGS:
-        render_view(cam, "cuerpo_frente", (0, -4.2, 1.0), (0, 0, 0.92), lens=60)
-        render_view(cam, "cuerpo_lado", (4.2, 0, 1.0), (0, 0, 0.92), lens=60)
-        render_view(cam, "cuerpo_espalda", (0.8, 4.1, 1.3), (0, 0, 0.92), lens=60)
-        render_view(cam, "torso", (1.0, -1.9, 1.45), (0, 0, 1.2), lens=60)
+        render_view(cam, "cuerpo_frente", up((0, -4.2, 1.0), bz), up((0, 0, 0.92), bz), lens=60)
+        render_view(cam, "cuerpo_lado", up((4.2, 0, 1.0), bz), up((0, 0, 0.92), bz), lens=60)
+        render_view(cam, "cuerpo_espalda", up((0.8, 4.1, 1.3), bz), up((0, 0, 0.92), bz), lens=60)
+        render_view(cam, "torso", up((1.0, -1.9, 1.45), bz), up((0, 0, 1.2), bz), lens=60)
         render_view(cam, "piernas", (0.9, -1.6, 0.4), (0.0, 0.0, 0.35), lens=60)
-        render_view(cam, "cara_frente", (0, -0.75, 1.69), (0, 0, 1.68), lens=85, res=(600, 600))
-        render_view(cam, "cara_tres_cuartos", (0.5, -0.55, 1.71), (0, 0, 1.68), lens=85, res=(600, 600))
+        render_view(cam, "cara_frente", up((0, -0.75, 1.69), dz), up((0, 0, 1.68), dz), lens=85, res=(600, 600))
+        render_view(cam, "cara_tres_cuartos", up((0.5, -0.55, 1.71), dz), up((0, 0, 1.68), dz), lens=85, res=(600, 600))
         variants = [
             ("var_peinado_barba", "Pelo_peinado", "Barba_barba", {"mandibula_ancha": 0.6}),
             ("var_rizado", "Pelo_rizado", None, {"nariz_grande": 0.8, "labios_gruesos": 0.7}),
@@ -2405,11 +2644,11 @@ def main():
             show_only(meshes, vis)
             for k, v in keys.items():
                 set_face_key(k, v)
-            render_view(cam, name, (0.42, -0.62, 1.72), (0, 0, 1.675), lens=85, res=(480, 480))
+            render_view(cam, name, up((0.42, -0.62, 1.72), dz), up((0, 0, 1.675), dz), lens=85, res=(480, 480))
             for k in keys:
                 set_face_key(k, 0.0)
         show_only(meshes, base + [hair["Pelo_corto"], bpy.data.objects["Guantes"]])
-        render_view(cam, "guantes", (1.1, -1.0, 0.95), (0.55, 0.0, 0.95), lens=70, res=(500, 500))
+        render_view(cam, "guantes", up((1.1, -1.0, 0.95), bz), up((0.55, 0.0, 0.95), bz), lens=70, res=(500, 500))
 
 
 main()

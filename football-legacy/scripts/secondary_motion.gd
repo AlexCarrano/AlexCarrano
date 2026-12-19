@@ -26,7 +26,9 @@ func configure(skel: Skeleton3D, hair_style: String) -> void:
 	_chest = skel.find_bone("chest")
 	_neck = skel.find_bone("neck")
 	_head = skel.find_bone("head")
-	var head_spheres := [[Vector3(0.0, 0.085, 0.032), 0.088], [Vector3(0.0, -0.075, -0.005), 0.062], [Vector3(0.0, -0.17, -0.03), 0.10]]
+	var hs := PlayerVisual.HEAD_SCALE
+	var head_spheres := [[Vector3(0.0, 0.085, 0.032) * hs, 0.088 * hs], [Vector3(0.0, -0.075, -0.005) * hs, 0.062 * hs],
+		[Vector3(0.0, -0.17, -0.03) * hs, 0.10 * hs]]
 	if hair_style == "melena":
 		_add_chain(skel, ["hair_1", "hair_2", "hair_3"], "hair_end",
 			{"stiffness": 260.0, "damping": 0.16, "drag": 1.4, "gravity": Vector3(0, -1.5, 0), "max_angle": deg_to_rad(55.0), "spheres": head_spheres})
@@ -84,7 +86,7 @@ func _apply_look(sk: Skeleton3D, xf_inv: Transform3D, dt: float) -> Transform3D:
 	var k := 1.0 - exp(-dt * 6.0)
 	_look_w = lerpf(_look_w, clampf(look_weight, 0.0, 1.0), k)
 	var target_s := xf_inv * look_target
-	var eye := head_g * Vector3(0.0, 0.112, 0.115)
+	var eye := head_g * (Vector3(0.0, 0.112, 0.115) * PlayerVisual.HEAD_SCALE)
 	var to := target_s - eye
 	if to.length() > 0.35:
 		var local := chest_g.basis.inverse() * to.normalized()

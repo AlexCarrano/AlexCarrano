@@ -17,9 +17,15 @@ const SKIN_SHADER: Shader = preload("res://shaders/skin.gdshader")
 const HAIR_SHADER: Shader = preload("res://shaders/hair.gdshader")
 const EYE_SHADER: Shader = preload("res://shaders/eye.gdshader")
 
-const WALK_SPEED := 1.3     # velocidad de referencia de cada ciclo (m/s), ver build_footballer.py
-const JOG_SPEED := 4.2
-const SPRINT_SPEED := 7.0
+# Proporciones del modelo (BUILD en tools/blender/build_footballer.py): piernas al 90 % de las de
+# referencia, así que cada ciclo avanza un 10 % menos y la cadencia es algo más viva.
+const LEG_SCALE := 0.90
+const WALK_SPEED := 1.3 * LEG_SCALE     # velocidad de cada ciclo (m/s)
+const JOG_SPEED := 4.2 * LEG_SCALE
+const SPRINT_SPEED := 7.0 * LEG_SCALE
+const EYE_HEIGHT := 1.58     # altura de los ojos con height_scale = 1 (la imprime build_footballer.py)
+const BASE_HEIGHT := 1.70    # estatura de la malla con height_scale = 1
+const HEAD_SCALE := 1.06     # escala de la cabeza respecto a la malla de referencia
 const STRIDE_FACTOR := 0.85  # < 1: zancada algo más corta y cadencia más viva que la real
 # Momento del contacto en cada acción (s desde el inicio de la animación). La preparación se
 # reproduce acelerada para que el golpeo coincida casi con la salida del balón.

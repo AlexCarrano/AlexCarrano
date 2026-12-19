@@ -12,6 +12,10 @@ const GRAVITY := 9.8
 const CONTROL_RADIUS := 0.9
 const GK_REACH := 1.8
 const HALF_LENGTH_OPTIONS := [120.0, 180.0, 300.0]  # segundos reales por parte
+const AIR_DRAG := 0.0045  # resistancia del aire: a = -AIR_DRAG · |v| · v
+const MAGNUS := 0.11  # efecto: aceleración lateral por unidad de giro y de velocidad
+const SPIN_DECAY := 0.6  # el giro lateral se pierde poco a poco en el aire
+const TOUCH_FAR := 0.95  # con el balón más lejos que esto del pie no se puede golpear (se espera al toque)
 
 enum Phase { MENU, PLAY, RESTART, GOAL, HALFTIME, FULLTIME }
 enum Restart { KICKOFF, THROW_IN, GOAL_KICK, CORNER }
@@ -47,6 +51,10 @@ var charge := 0.0
 var launch_grace := 0.0  # tras un golpeo, nadie puede controlar el balón durante un instante
 var throw_grace := 0.0  # el saque de banda sale desde detrás de la línea: no es fuera hasta que entra
 var charge_action := ""
+var ball_spin := 0.0  # giro lateral del balón en el aire (positivo: se va hacia la derecha de su marcha)
+var queued_kick: Array = []  # golpeo pedido con el balón lejos del pie: [acción, potencia, dirección, tiempo]
+var lob_check := Vector3.INF  # autotest: dónde debía caer el último balón alto, para medir el error
+var lob_airborne := false
 var rng := RandomNumberGenerator.new()
 var autotest := false
 var autotest_log_timer := 0.0
@@ -58,21 +66,21 @@ func _stat(key: String) -> void:
 var camera: Camera3D
 var cam_focus := Vector3.ZERO
 var hud: CanvasLayer
-var match_hud: Control
-var score_label: Label
-var clock_label: Label
-var message_label: Label
-var player_label: Label
-var power_bar: ProgressBar
+var match_hud: MatchHud
 var radar: Radar
-var menu_panel: PanelContainer
-var home_option: OptionButton
-var away_option: OptionButton
-var difficulty_option: OptionButton
-var length_option: OptionButton
-var stadium_option: OptionButton
-var time_option: OptionButton
-var message_time := 0.0
+var screen: Control  # pantalla de menú abierta (menú principal, preparación, alineación, copa...)
+var pause_menu: PauseMenu
+var input_guard := 0.0  # tras cerrar la pausa, un instante sin acciones (la tecla de aceptar es la de tiro)
+
+# Preparación y modos de juego.
+var settings := {"home": 0, "away": 1, "difficulty": 1, "length": 1, "stadium": 0, "time": 0, "camera": 1}
+var options := {"camera": 1, "names": true, "radar": true}
+var team_setup: Array[Dictionary] = [{}, {}]  # {team, formation, slots} de cada lado
+var match_teams: Array[int] = [0, 1]
+var cup: Cup = null
+var goal_log: Array[Dictionary] = []
+var match_stats := {}
+var penalties: Array = []
 
 # Estadio, ambiente y redes.
 const INTRO_LEN := 5.0
@@ -96,6 +104,10 @@ func _ready() -> void:
 			stadium_index = clampi(int(arg.substr(10)), 0, Stadium.NAMES.size() - 1)
 		elif arg.begins_with("--time="):
 			time_index = clampi(int(arg.substr(7)), 0, Stadium.TIMES.size() - 1)
+		elif arg.begins_with("--camera="):
+			options["camera"] = clampi(int(arg.substr(9)), 0, CameraRig.NAMES.size() - 1)
+	settings["stadium"] = stadium_index
+	settings["time"] = time_index
 	net_mats = PitchBuilder.build(self, HALF_L, HALF_W, GOAL_HALF_W, GOAL_H)
 	_apply_stadium(stadium_index, time_index)
 	_spawn_ball()
@@ -140,6 +152,10 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png(shot_path)
 		get_tree().quit()
 		return
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--uishot="):
+			await _ui_shot(arg.substr(9))
+			return
 	if "--autotest" in OS.get_cmdline_user_args():
 		_start_autotest("--human" in OS.get_cmdline_user_args())
 	else:
@@ -168,8 +184,11 @@ func _process(delta: float) -> void:
 			phase_timer = minf(phase_timer, 1.5)
 			_show_message("Primera parte · Saque de centro: %s" % str(team_info[kickoff_team]["name"]), 2.0)
 	_update_hud(delta)
-	if Input.is_action_just_pressed("ui_cancel") and phase != Phase.FULLTIME:
-		_show_menu()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and phase != Phase.MENU and phase != Phase.FULLTIME and not viewer_active and not autotest:
+		get_viewport().set_input_as_handled()
+		_open_pause()
 
 func _physics_process(delta: float) -> void:
 	if phase == Phase.MENU or phase == Phase.FULLTIME:
@@ -178,6 +197,9 @@ func _physics_process(delta: float) -> void:
 		p.tick(delta)
 	launch_grace = maxf(0.0, launch_grace - delta)
 	throw_grace = maxf(0.0, throw_grace - delta)
+	input_guard = maxf(0.0, input_guard - delta)
+	if ball_owner != null and phase == Phase.PLAY:
+		(match_stats["poss"] as Array)[ball_owner.team] += delta
 	match phase:
 		Phase.PLAY:
 			clock += delta
@@ -208,10 +230,15 @@ func _physics_process(delta: float) -> void:
 				if phase == Phase.HALFTIME:
 					half = 2
 					clock = 0.0
+					if autotest:
+						_print_stamina("descanso")
+					for p in _all_players():
+						p.stamina = minf(1.0, p.stamina + 0.15)  # el descanso repone algo de fuerzas
 					_setup_kickoff(1)
 				else:
 					_setup_kickoff(kickoff_team)
 	_ball_rolling_resistance(delta)
+	_ball_air(delta)
 	_update_visuals()
 	if autotest:
 		_autotest_tick(delta)
@@ -282,33 +309,39 @@ func _predicted_ball(from: Vector3) -> Vector3:
 	return Vector3(clampf(bp.x + v.x * t, -HALF_L - 1.0, HALF_L + 1.0), 0.0, clampf(bp.z + v.z * t, -HALF_W - 1.0, HALF_W + 1.0))
 
 func _show_message(text: String, seconds := 2.0) -> void:
-	if message_label != null:
-		message_label.text = text
-	message_time = seconds
+	if match_hud != null:
+		match_hud.show_message(text, seconds)
 	if autotest:
 		print("[%s] %s" % [_format_clock(), text])
 
 # ---------------------------------------------------------------- partido
 
 func _start_match(home_index: int, away_index: int) -> void:
+	get_tree().paused = false
+	match_teams = [home_index, away_index]
 	team_info[0] = all_teams[home_index]
 	team_info[1] = all_teams[away_index]
-	for p in _all_players():
-		p.queue_free()
-	home.clear()
-	away.clear()
-	selected = null
+	_clear_squads()
 	_make_kits()
 	_dress_crowd()
+	for side in 2:
+		if int(team_setup[side].get("team", -1)) != match_teams[side]:
+			team_setup[side] = _default_setup(match_teams[side])
 	_build_squad(0)
 	_build_squad(1)
 	score = [0, 0]
 	half = 1
 	clock = 0.0
 	kickoff_team = 0
-	if is_instance_valid(menu_panel):
-		menu_panel.queue_free()
+	goal_log.clear()
+	penalties = []
+	match_stats = {"poss": [0.0, 0.0], "shots": [0, 0], "on_target": [0, 0], "corners": [0, 0]}
+	_close_screen()
 	match_hud.visible = true
+	match_hud.set_teams([kits[0]["field"], kits[1]["field"]], [team_info[0]["short"], team_info[1]["short"]])
+	match_hud.show_names = bool(options["names"])
+	match_hud.radar.visible = bool(options["radar"])
+	cam_focus = Vector3.ZERO
 	_setup_kickoff(0)
 	# Plano aéreo del estadio mientras los equipos esperan el saque (se salta con tiro o pase).
 	stadium.calm()
@@ -399,27 +432,57 @@ func _spec_color(spec: Dictionary, key: String, fallback: Color) -> Color:
 func _color_distance(a: Color, b: Color) -> float:
 	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
 
+# Sistema y reparto de puestos por defecto: el sistema del equipo y cada jugador en el puesto
+# más parecido al suyo.
+func _default_setup(team_index: int) -> Dictionary:
+	var team: Dictionary = all_teams[team_index]
+	var formation := str(team.get("formation", "4-4-2"))
+	if not formation in Formations.NAMES:
+		formation = "4-4-2"
+	return {"team": team_index, "formation": formation, "slots": Formations.auto_assign(team["players"], formation)}
+
+# Los once salen según el sistema elegido: cada puesto da su sitio en el saque inicial y el
+# papel con el que se mueve la IA. Los jugadores que no tienen puesto no salen al campo.
 func _build_squad(side: int) -> void:
 	var players: Array = team_info[side]["players"]
-	var counts := {}
-	for item: Variant in players:
-		var g := Footballer.group_for((item as PlayerData).position)
-		counts[g] = int(counts.get(g, 0)) + 1
-	var seen := {}
+	var setup: Dictionary = team_setup[side]
+	var template := Formations.slots(str(setup["formation"]))
+	var slots: Array[int] = setup["slots"]
 	var kit := kits[side]
-	for item: Variant in players:
-		var pd := item as PlayerData
+	for s in template.size():
+		var pd := players[slots[s]] as PlayerData
 		var p := Footballer.new()
-		var g := Footballer.group_for(pd.position)
-		p.setup(pd, side, kit["keeper"] if g == "GK" else kit["field"])
-		var k := int(seen.get(g, 0))
-		seen[g] = k + 1
-		var n := int(counts[g])
-		var anchor := Footballer.group_anchor(g)
-		anchor.z += (k - (n - 1) / 2.0) * Footballer.group_spacing(g)
-		p.base_anchor = anchor
+		var keeper := Footballer.group_for(pd.position) == "GK"
+		p.setup(pd, side, kit["keeper"] if keeper else kit["field"])
+		p.set_slot(template[s])
+		p.fatigue_scale = 180.0 / half_seconds
 		add_child(p)
 		squad(side).append(p)
+
+# Cambio de sistema o de puestos durante el partido (desde la pausa): cada jugador toma su
+# nuevo papel y su nuevo sitio sin moverse de donde está.
+func _apply_lineup(side: int) -> void:
+	var players: Array = team_info[side]["players"]
+	var setup: Dictionary = team_setup[side]
+	var template := Formations.slots(str(setup["formation"]))
+	var slots: Array[int] = setup["slots"]
+	for s in template.size():
+		var pd := players[slots[s]] as PlayerData
+		for p in squad(side):
+			if p.data == pd:
+				p.set_slot(template[s])
+
+func _clear_squads() -> void:
+	for p in _all_players():
+		p.queue_free()
+	home.clear()
+	away.clear()
+	selected = null
+	ball_owner = null
+	last_kicker = null
+	goal_scorer = null
+	close_target = null
+	celebrating.clear()
 
 func _setup_kickoff(team: int) -> void:
 	_release_ball()
@@ -464,7 +527,7 @@ func _setup_restart(kind: Restart, team: int, spot: Vector3) -> void:
 	taker.velocity = Vector3.ZERO
 	taker.face(aim)
 	if kind == Restart.THROW_IN:
-		_place_ball(taker.global_position + Vector3.UP * 1.9)
+		_place_ball(taker.global_position + Vector3.UP * 1.8)
 	else:
 		_place_ball(Vector3(spot.x, BALL_R, spot.z))
 	_give_ball(taker, true)
@@ -480,6 +543,8 @@ func _setup_restart(kind: Restart, team: int, spot: Vector3) -> void:
 		_select(taker)
 	elif team != human_team:
 		_switch_to_closest(true)
+	if kind == Restart.CORNER:
+		(match_stats["corners"] as Array)[team] += 1
 	var names := {Restart.THROW_IN: "Saque de banda", Restart.GOAL_KICK: "Saque de puerta", Restart.CORNER: "Saque de esquina"}
 	_show_message("%s · %s" % [str(names[kind]), str(team_info[team]["short"])], 1.5)
 
@@ -519,6 +584,7 @@ func _goal_scored(side: int) -> void:
 	var scorer := ""
 	if last_kicker != null:
 		scorer = last_kicker.data.player_name
+		goal_log.append({"side": side, "name": scorer, "minute": _minute(), "own_goal": last_kicker.team != side})
 		if last_kicker.team != side:
 			scorer += " (p.p.)"
 	_start_celebration(side)
@@ -585,7 +651,7 @@ func _update_visuals() -> void:
 			if p == goal_scorer:
 				look_at = camera.global_position
 			elif goal_scorer != null:
-				look_at = goal_scorer.global_position + Vector3.UP * 1.6
+				look_at = goal_scorer.global_position + Vector3.UP * (PlayerVisual.EYE_HEIGHT * goal_scorer.look.height_scale - 0.06)
 		elif _ball_in_hands(p):
 			hold = "gk_hold" if p == gk_hands else "throw_hold"
 		elif p == ball_owner:
@@ -602,14 +668,18 @@ func _spawn_ball() -> void:
 	ball = RigidBody3D.new()
 	ball.name = "Ball"
 	ball.mass = 0.43
-	ball.linear_damp = 0.05
-	ball.angular_damp = 0.5
+	# Toda la resistencia (aire y césped) se aplica en el código, para poder calcular de antemano
+	# dónde cae un pase; el motor no añade amortiguación propia.
+	ball.linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	ball.linear_damp = 0.0
+	ball.angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	ball.angular_damp = 0.3
 	ball.continuous_cd = true
 	ball.can_sleep = false
 	ball.collision_layer = 4
 	ball.collision_mask = 1
 	var phys := PhysicsMaterial.new()
-	phys.bounce = 0.4
+	phys.bounce = 0.48
 	phys.friction = 0.7
 	ball.physics_material_override = phys
 	var mesh_node := MeshInstance3D.new()
@@ -654,6 +724,9 @@ func _place_ball(pos: Vector3) -> void:
 func _give_ball(p: Footballer, lock: bool) -> void:
 	ball_owner = p
 	taker_locked = lock
+	p.touch_lead = 0.6
+	p.touch_timer = 0.0
+	lob_check = Vector3.INF
 	last_touch_team = p.team
 	p.decision_timer = rng.randf_range(0.25, 0.5)
 	if p.team == human_team:
@@ -677,13 +750,30 @@ func _ball_in_hands(p: Footballer) -> bool:
 	return p == gk_hands and p.decision_timer > 0.3
 
 # Conducción: el balón va unos centímetros por delante del jugador; al correr, toques más largos.
+# Al esprintar, en cambio, se lo adelanta a toques: el balón sale por delante, el jugador lo
+# alcanza y lo vuelve a tocar. Entre toque y toque está lejos del pie: no se puede golpear y es
+# más fácil quitárselo. Cuanto mejor regatea, más cortos y seguidos son los toques.
 func _carry_ball(delta: float) -> void:
 	var p := ball_owner
 	var speed := _flat(p.velocity).length()
-	var reach := 0.5 + clampf(speed / 10.0, 0.0, 1.0) * 0.4
-	var target := p.global_position + p.forward() * reach
-	target.y = BALL_R
 	var held := _ball_in_hands(p)
+	var reach := 0.5 + clampf(speed / 10.0, 0.0, 1.0) * 0.25
+	var waiting_kick := not queued_kick.is_empty() and p == selected
+	if not held and not taker_locked and not waiting_kick and speed > p.run_speed() * 1.04:
+		var drib := p.data.dribbling / 100.0
+		var period := lerpf(0.8, 0.6, drib)
+		var long_touch := lerpf(2.0, 1.4, drib)
+		p.touch_timer += delta / period
+		if p.touch_timer >= 1.0:
+			p.touch_timer -= 1.0
+		var ph := p.touch_timer
+		reach = 0.6 + (long_touch - 0.6) * 4.0 * ph * (1.0 - ph)
+	else:
+		p.touch_timer = 0.0
+	# El balón vuelve al pie sin tirones cuando se deja de esprintar.
+	p.touch_lead = reach if reach >= p.touch_lead else maxf(reach, p.touch_lead - delta * 8.0)
+	var target := p.global_position + p.forward() * p.touch_lead
+	target.y = BALL_R
 	if held:
 		target = p.visual.hands_point()
 	var bp := ball.global_position
@@ -713,6 +803,78 @@ func _ball_rolling_resistance(delta: float) -> void:
 	ball.linear_velocity = Vector3(h.x, v.y, h.z)
 	ball.angular_velocity = Vector3(h.z, 0.0, -h.x) / BALL_R
 
+# En el aire: resistancia (frena más cuanto más rápido va) y efecto (curva hacia un lado).
+func _ball_air(delta: float) -> void:
+	if ball_owner != null:
+		ball_spin = 0.0
+		return
+	if ball.global_position.y <= BALL_R + 0.04:
+		ball_spin = 0.0  # al botar o rodar, el efecto lateral desaparece
+		if autotest and lob_airborne and lob_check != Vector3.INF:
+			var e := _hdist(ball.global_position, lob_check)
+			stats["alto_error_total"] = float(stats.get("alto_error_total", 0.0)) + e
+			stats["alto_medidos"] = int(stats.get("alto_medidos", 0)) + 1
+			stats["alto_error_max"] = maxf(float(stats.get("alto_error_max", 0.0)), e)
+			lob_check = Vector3.INF
+		lob_airborne = false
+		return
+	lob_airborne = true
+	ball.linear_velocity = _air_step(ball.linear_velocity, ball_spin, delta)
+	ball_spin *= maxf(0.0, 1.0 - SPIN_DECAY * delta)
+
+func _air_step(v: Vector3, spin: float, delta: float) -> Vector3:
+	var s := v.length()
+	if s > 1.0:
+		v -= v * minf(AIR_DRAG * s * delta, 0.5)
+	var h := _flat(v)
+	if absf(spin) > 0.01 and h.length() > 1.0:
+		var right := Vector3(-h.z, 0.0, h.x) / h.length()
+		v += right * (spin * MAGNUS * h.length() * delta)
+	return v
+
+# Simula el vuelo con las mismas cuentas que el partido (60 pasos por segundo): devuelve dónde
+# vuelve a tocar el suelo.
+func _simulate_flight(pos: Vector3, vel: Vector3, spin: float, max_t: float) -> Vector3:
+	var dt := 1.0 / 60.0
+	var p := pos
+	var v := vel
+	var sp := spin
+	var t := 0.0
+	while t < max_t:
+		if p.y > BALL_R + 0.04:
+			v = _air_step(v, sp, dt)
+			sp *= maxf(0.0, 1.0 - SPIN_DECAY * dt)
+		v.y -= GRAVITY * dt
+		p += v * dt
+		t += dt
+		if p.y <= BALL_R and v.y < 0.0:
+			break
+	return p
+
+# Velocidad de salida de un balón alto que tarda unos `t` segundos en caer en `dest`, contando con
+# el aire y el efecto: se corrige el punto de mira hasta que la simulación cae donde se quiere.
+func _lob_velocity(from: Vector3, dest: Vector3, t: float, spin: float) -> Vector3:
+	var aim := dest
+	var vel := Vector3.ZERO
+	for i in 4:
+		vel = _flat(aim - from) / t + Vector3.UP * (0.5 * GRAVITY * t + (BALL_R - from.y) / t)
+		var err := _flat(dest - _simulate_flight(from, vel, spin, t * 2.0 + 1.0))
+		if err.length() < 0.25:
+			break
+		aim += err
+	return vel
+
+# Centro desde la banda hacia el área: efecto hacia la portería rival (balón cerrado).
+func _cross_spin(p: Footballer, from: Vector3, dest: Vector3) -> float:
+	if absf(from.z) < 18.0 or absf(dest.z) > absf(from.z) - 8.0:
+		return 0.0
+	var h := _flat(dest - from)
+	if h.length() < 12.0:
+		return 0.0
+	var right := Vector3(-h.z, 0.0, h.x) / h.length()
+	var toward_goal := signf(right.x * attack_dir(p.team))
+	return toward_goal * rng.randf_range(0.9, 1.5) * (0.6 + p.data.passing / 250.0)
+
 # Velocidad inicial de un pase raso para que llegue a `distance` con `arrive` m/s.
 func _ground_speed_for(distance: float, arrive: float) -> float:
 	var s := arrive
@@ -724,15 +886,18 @@ func _ground_speed_for(distance: float, arrive: float) -> float:
 	return minf(s, 32.0)
 
 # kind: "shot", "lob" (pase alto), "pass" o "header"; el saque de banda se detecta solo.
-func _launch(p: Footballer, vel: Vector3, kind := "pass") -> void:
+func _launch(p: Footballer, vel: Vector3, kind := "pass", spin := 0.0) -> void:
 	var throw_in := taker_locked and restart_kind == Restart.THROW_IN and ball_owner == p
 	_release_ball()
+	queued_kick = []
+	lob_check = Vector3.INF
 	var bp := ball.global_position
 	if bp.y < BALL_R:
 		_place_ball(Vector3(bp.x, BALL_R, bp.z))
 	ball.linear_velocity = vel
+	ball_spin = spin
 	var h := _flat(vel)
-	ball.angular_velocity = Vector3(h.z, 0.0, -h.x) / BALL_R * 0.5
+	ball.angular_velocity = Vector3(h.z, 0.0, -h.x) / BALL_R * 0.5 + Vector3.UP * spin * 12.0
 	p.kick_cooldown = 0.4
 	launch_grace = 0.18 if h.length() > 6.0 else 0.0
 	p.face(h)
@@ -757,16 +922,23 @@ func _shoot(p: Footballer, power: float, aim_z: float) -> void:
 	var target := Vector3(HALF_L * d, 0.0, aim_z)
 	var opp := _nearest_opponent(p)
 	var pressure := 1.0 if opp != null and _hdist(opp.global_position, p.global_position) < 2.5 else 0.0
-	var err := (1.15 - acc) * 2.6 + power * power * 1.1 + pressure * 1.2
+	# Error lateral: peor cuanto peor tirador, más potencia, más presión, más lejos y más cansado.
+	var range_m := _hdist(bp, target)
+	var err := ((1.15 - acc) * 2.6 + power * power * 1.1 + pressure * 1.2 + maxf(0.0, range_m - 11.0) * 0.09) * (1.0 + (1.0 - p.stamina) * 0.4)
 	target.z += rng.randf_range(-err, err)
 	var h_target := lerpf(0.3, 1.9, power * 0.85) + rng.randf_range(-0.35, 0.35) + maxf(0.0, power - 0.82) * rng.randf_range(0.0, 9.0)
+	if not match_stats.is_empty():
+		(match_stats["shots"] as Array)[p.team] += 1
+		if absf(target.z) < GOAL_HALF_W - 0.1 and h_target < GOAL_H - 0.1:
+			(match_stats["on_target"] as Array)[p.team] += 1
 	var speed := lerpf(15.0, 31.0, power) * (0.86 + acc * 0.18)
 	var dir := _flat(target - bp)
 	var dist := maxf(dir.length(), 1.0)
 	dir /= dist
 	var t := dist / speed
 	var vy := clampf((h_target - bp.y) / t + 0.5 * GRAVITY * t, 0.4, 14.0)
-	_launch(p, dir * speed + Vector3.UP * vy, "shot")
+	# Los tiros fuertes «se mueven» en el aire: un poco de efecto al azar.
+	_launch(p, dir * speed + Vector3.UP * vy, "shot", rng.randf_range(-1.0, 1.0) * power * 0.7)
 
 func _pass_to(p: Footballer, target: Footballer, lofted: bool, power := 0.5) -> void:
 	var bp := ball.global_position
@@ -775,23 +947,88 @@ func _pass_to(p: Footballer, target: Footballer, lofted: bool, power := 0.5) -> 
 	var dest := target.global_position + _flat(target.velocity) * lead_time * 0.8
 	_pass_to_point(p, dest, lofted, power)
 
-func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5) -> void:
-	_stat("pase_alto" if lofted else "pase")
+func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5, through := false) -> void:
+	_stat("pase_alto" if lofted else ("pase_hueco" if through else "pase"))
 	var bp := ball.global_position
 	var to := _flat(dest - bp)
 	var dist := maxf(to.length(), 2.0)
 	var dir := to / dist
 	var opp := _nearest_opponent(p)
 	var pressure := 1.0 if opp != null and _hdist(opp.global_position, p.global_position) < 2.5 else 0.0
-	var dev := (100.0 - p.data.passing) * 0.0022 * (1.0 + pressure) + 0.01
+	var dev := (100.0 - p.data.passing) * 0.0022 * (1.0 + pressure) * (1.0 + (1.0 - p.stamina) * 0.5) + 0.01
 	dir = dir.rotated(Vector3.UP, rng.randf_range(-dev, dev))
 	if lofted:
 		var t := 0.6 + dist * 0.022
-		var vh := dist / t * 1.03
-		_launch(p, dir * vh + Vector3.UP * (0.5 * GRAVITY * t), "lob")
+		var land := Vector3(bp.x, 0.0, bp.z) + dir * dist
+		var spin := _cross_spin(p, bp, land)
+		_launch(p, _lob_velocity(bp, land, t, spin), "lob", spin)
+		lob_check = land
+		lob_airborne = false
+		if absf(spin) > 0.0:
+			_stat("centro_con_efecto")
 	else:
-		var speed := _ground_speed_for(dist, 3.0 + power * 4.0)
+		# Pase raso: llega con 4,5-10 m/s según lo cargado; al hueco, más suave para que no se vaya.
+		var arrive := lerpf(2.5, 5.0, power) if through else lerpf(4.5, 10.0, power)
+		var speed := _ground_speed_for(dist, arrive)
 		_launch(p, dir * speed, "pass")
+
+# Pase al hueco: al espacio por delante del compañero, para que lo alcance en carrera.
+func _through_pass(p: Footballer, target: Footballer, power: float) -> void:
+	var d := attack_dir(p.team)
+	var run_dir := Vector3(d, 0.0, 0.0)
+	var tv := _flat(target.velocity)
+	if tv.length() > 2.0:
+		run_dir = (run_dir * 0.6 + tv.normalized() * 0.4).normalized()
+	var dest := target.global_position + run_dir * lerpf(5.0, 13.0, power)
+	dest.x = clampf(dest.x, -HALF_L + 4.0, HALF_L - 4.0)
+	dest.z = clampf(dest.z, -HALF_W + 2.0, HALF_W - 2.0)
+	_pass_to_point(p, dest, false, power, true)
+
+# Receptor del pase al hueco: el compañero más adelantado en la dirección indicada que tenga
+# espacio por delante.
+func _pick_through_target(p: Footballer, dir_hint: Vector3) -> Footballer:
+	var d := attack_dir(p.team)
+	var dir := dir_hint.normalized() if dir_hint.length() > 0.2 else Vector3(d, 0.0, 0.0)
+	var best: Footballer = null
+	var best_score := -INF
+	for t in squad(p.team):
+		if t == p or t.is_goalkeeper():
+			continue
+		var to := _flat(t.global_position - p.global_position)
+		var dist := to.length()
+		var progress := to.x * d
+		if dist < 5.0 or dist > 50.0 or progress < -2.0:
+			continue
+		var cosv := dir.dot(to / dist)
+		if cosv < 0.3:
+			continue
+		var spot := t.global_position + Vector3(d * 8.0, 0.0, 0.0)
+		var opp := _closest_to(squad(1 - p.team), spot, false)
+		var space := minf(_hdist(opp.global_position, spot), 10.0) if opp != null else 10.0
+		var score_v := cosv * 2.0 + progress * 0.08 + space * 0.15 - dist * 0.02
+		if score_v > best_score:
+			best_score = score_v
+			best = t
+	return best
+
+# La IA busca un pase al hueco si un compañero de ataque tiene espacio por delante.
+func _ai_through_option(p: Footballer) -> Footballer:
+	var d := attack_dir(p.team)
+	for t in squad(p.team):
+		if t == p or not t.group in ["FW", "RW", "LW", "AM", "RM", "LM"]:
+			continue
+		var progress := (t.global_position.x - p.global_position.x) * d
+		if progress < 3.0 or absf(t.global_position.x) > HALF_L - 14.0:
+			continue
+		var spot := t.global_position + Vector3(d * 9.0, 0.0, 0.0)
+		var opp := _closest_to(squad(1 - p.team), spot, true)
+		# Carrera: vale si el rival más cercano no llega claramente antes al hueco.
+		if opp != null and _hdist(opp.global_position, spot) < _hdist(t.global_position, spot) - 1.5:
+			continue
+		if _lane_clearance(p, t) < 1.5:
+			continue
+		return t
+	return null
 
 # Elige receptor según la dirección indicada (pase asistido estilo clásico).
 func _pick_pass_target(p: Footballer, dir_hint: Vector3) -> Footballer:
@@ -916,9 +1153,21 @@ func _update_human(delta: float, allow_actions: bool) -> void:
 			if to.length() > 0.4 and to.length() < 30.0:
 				desired = to.normalized() * minf(p.run_speed(), to.length() * 3.0)
 	if not has_ball or not taker_locked:
-		p.steer(desired, 40.0, delta, ball.global_position)
-	if not allow_actions:
+		# Con el balón y esprintando se gira peor: hay que frenar para cambiar de dirección.
+		var accel := 22.0 if has_ball and sprint else 40.0
+		p.steer(desired, accel, delta, ball.global_position)
+	if not allow_actions or input_guard > 0.0:
 		return
+	# Golpeo pedido entre dos toques: sale en cuanto el balón vuelve al pie.
+	if not queued_kick.is_empty():
+		queued_kick[3] = float(queued_kick[3]) - delta
+		if ball_owner != p or float(queued_kick[3]) <= 0.0:
+			queued_kick = []
+		elif p.touch_lead <= TOUCH_FAR:
+			var q := queued_kick
+			queued_kick = []
+			_execute_human_kick(p, str(q[0]), float(q[1]), q[2] as Vector3)
+			return
 
 	if defending:
 		charge_action = ""
@@ -927,7 +1176,7 @@ func _update_human(delta: float, allow_actions: bool) -> void:
 			p.tackle_resolved = false
 			p.visual.play_tackle()
 		return
-	for action: String in ["shoot", "pass_ball", "lob_pass"]:
+	for action: String in ["shoot", "pass_ball", "lob_pass", "through_pass"]:
 		if Input.is_action_just_pressed(action):
 			charge_action = action
 			charge = 0.0
@@ -947,14 +1196,28 @@ func _execute_human_kick(p: Footballer, action: String, power: float, input: Vec
 		can_touch = true  # disparo o pase al primer toque
 	if not can_touch:
 		return
+	if ball_owner == p and p.touch_lead > TOUCH_FAR and not taker_locked:
+		# El balón va por delante tras un toque largo: se golpea cuando el jugador lo alcanza.
+		queued_kick = [action, power, input, 0.7]
+		return
 	if taker_locked and action == "shoot":
 		action = "lob_pass" if restart_kind != Restart.KICKOFF else "pass_ball"
+	if taker_locked and (restart_kind == Restart.THROW_IN or restart_kind == Restart.GOAL_KICK) and action == "through_pass":
+		action = "pass_ball"
 	if taker_locked and restart_kind == Restart.THROW_IN:
 		action = "lob_pass"
 	match action:
 		"shoot":
 			var aim_z := input.z * 3.0 if absf(input.z) > 0.2 else rng.randf_range(-1.5, 1.5)
 			_shoot(p, power, aim_z)
+		"through_pass":
+			var runner := _pick_through_target(p, input)
+			if runner != null:
+				_through_pass(p, runner, power)
+				_select(runner)
+			else:
+				var dir := input.normalized() if input.length() > 0.2 else p.forward()
+				_pass_to_point(p, p.global_position + dir * lerpf(12.0, 30.0, power), false, power, true)
 		"pass_ball", "lob_pass":
 			var lofted := action == "lob_pass"
 			var target := _pick_pass_target(p, input)
@@ -1098,7 +1361,7 @@ func _ai_with_ball(p: Footballer, delta: float) -> void:
 	p.steer(dir * speed, 28.0, delta)
 
 	p.decision_timer -= delta
-	if p.decision_timer > 0.0:
+	if p.decision_timer > 0.0 or p.touch_lead > TOUCH_FAR:
 		return
 	p.decision_timer = rng.randf_range(0.25, 0.5) / _cpu_factor(p.team)
 	var shoot_chance := 0.0
@@ -1118,10 +1381,14 @@ func _ai_with_ball(p: Footballer, delta: float) -> void:
 	if nd > 7.0 and dist > 25.0:
 		pass_chance *= 0.4
 	if rng.randf() < pass_chance:
+		var runner := _ai_through_option(p) if rng.randf() < 0.45 else null
+		if runner != null:
+			_through_pass(p, runner, rng.randf_range(0.35, 0.75))
+			return
 		var target := _best_ai_pass(p)
 		if target != null:
 			var lofted := _lane_clearance(p, target) < 1.0 or _hdist(target.global_position, pos) > 32.0
-			_pass_to(p, target, lofted)
+			_pass_to(p, target, lofted, rng.randf_range(0.35, 0.7))
 
 func _ai_restart_kick(p: Footballer) -> void:
 	var d := attack_dir(p.team)
@@ -1202,24 +1469,41 @@ func _update_possession(delta: float) -> void:
 		if dx < reach and bp.y < max_h and dx < best_d:
 			best = p
 			best_d = dx
-		elif dx < 0.8 and bp.y >= 1.3 and bp.y < 2.3 and not p.is_goalkeeper():
+		elif dx < 0.8 and bp.y >= 1.2 and bp.y < 2.2 and not p.is_goalkeeper():
 			_header(p)
 			return
 	if best == null:
 		return
 	if best.is_goalkeeper() and bspeed > 14.0 and _in_own_box(best.team, bp):
-		var chance := clampf(0.62 + (best.data.rating - 75) * 0.02 - (bspeed - 14.0) * 0.02 - best_d * 0.28, 0.08, 0.92)
-		if rng.randf() > chance:
+		# Tiro que llega al portero: lo para (y a veces lo bloca) o se le escapa. Cuesta más
+		# cuanto más rápido viene y más lejos del cuerpo pasa.
+		# La distancia que cuenta es por dónde pasa el balón respecto al portero (no dónde está
+		# ahora): la menor distancia de su trayectoria al cuerpo, más si va alto, junto al larguero.
+		var miss := best_d
+		var vh := _flat(ball.linear_velocity)
+		var rel := _flat(best.global_position - bp)
+		if vh.length() > 1.0 and rel.dot(vh) > 0.0:
+			var dir_h := vh.normalized()
+			miss = absf(rel.x * dir_h.z - rel.z * dir_h.x)
+		miss += maxf(0.0, bp.y - 1.9) * 0.8
+		best_d = miss
+		var save := clampf(0.75 + (best.data.rating - 75) * 0.012 - (bspeed - 14.0) * 0.012 - miss * 0.22, 0.15, 0.95)
+		if rng.randf() > save:
 			best.kick_cooldown = 1.0
 			_gk_reach_visual(best, bp, false, 0.55)
-			if best_d > 0.9 or rng.randf() < 0.35:
-				return  # el portero no llega: el balón sigue su trayectoria
+			_stat("portero_batido")
+			return  # el portero no llega: el balón sigue su trayectoria
+		if bspeed > 24.0 or best_d > 0.9 or rng.randf() < 0.35:
+			_gk_reach_visual(best, bp, false, 0.55)
 			var v := ball.linear_velocity
 			ball.linear_velocity = Vector3(-v.x * 0.3, absf(v.y) * 0.4 + 2.0, v.z * 0.5 + rng.randf_range(-5.0, 5.0))
+			lob_check = Vector3.INF
 			best.kick_cooldown = 0.8
 			last_touch_team = best.team
+			_stat("parada")
 			_show_message("¡Paradón de %s!" % best.data.player_name, 1.2)
 			return
+		_stat("blocaje")
 		_gk_reach_visual(best, bp, true, 0.55)
 		_show_message("Atrapa %s" % best.data.player_name, 1.0)
 	elif bspeed > 19.0 and not best.is_goalkeeper():
@@ -1270,6 +1554,8 @@ func _contest(delta: float) -> void:
 			var is_human := p == selected
 			var rate := 0.35 if is_human else 0.9 * _cpu_factor(p.team)
 			rate *= clampf(1.0 + (p.data.defending - owner_p.data.dribbling) * 0.03, 0.3, 2.0)
+			if owner_p.touch_lead > 1.1:
+				rate *= 2.2  # toque largo: el balón está suelto un momento
 			if rng.randf() < rate * delta:
 				_steal(p, owner_p)
 				return
@@ -1342,10 +1628,15 @@ func _net_contact(bp: Vector3) -> Vector3:
 
 # ---------------------------------------------------------------- cámara y HUD
 
+func camera_kind() -> int:
+	return int(options["camera"])
+
 func _place_camera(delta: float) -> void:
 	if viewer_active:
 		_place_viewer_camera(delta)
 		return
+	var kind := camera_kind()
+	camera.fov = move_toward(camera.fov, float(CameraRig.FOV[kind]), delta * 20.0)
 	if phase == Phase.MENU:
 		# Vuelta lenta por dentro del estadio detrás del menú.
 		menu_angle += delta * 0.05
@@ -1356,20 +1647,17 @@ func _place_camera(delta: float) -> void:
 	if intro_time > 0.0:
 		# Presentación: del aire hasta el plano de juego. La altura depende de la distancia al
 		# centro, de modo que la cámara sólo baja cuando ya está dentro del anillo de cubiertas
-		# (sin atravesar ninguna) y acaba justo en la posición de juego.
+		# (sin atravesar ninguna) y acaba justo en la posición de juego de la cámara elegida.
 		var u := smoothstep(0.0, 1.0, 1.0 - intro_time / INTRO_LEN)
-		var a := lerpf(-1.25, 0.0, u)
-		var r := lerpf(130.0, 40.0, u)
-		var h := 20.0 + 62.0 * sqrt((r - 40.0) / 90.0)
-		camera.global_position = Vector3(sin(a) * r, h, cos(a) * r)
-		camera.look_at(Vector3(0, 4.0, 0).lerp(Vector3(0, 0, -3.0), u), Vector3.UP)
+		camera.global_position = intro_camera_point(kind, u)
+		camera.look_at(Vector3(0, 4.0, 0).lerp(CameraRig.look_for(kind, Vector3.ZERO), u), Vector3.UP)
 		cam_focus = Vector3.ZERO
 		return
 	var bp := ball.global_position if ball != null else Vector3.ZERO
-	var focus := Vector3(clampf(bp.x, -HALF_L + 14.0, HALF_L - 14.0), 0, clampf(bp.z * 0.6, -14.0, 14.0))
-	cam_focus = cam_focus.lerp(focus, minf(1.0, delta * 2.5))
-	var cam_pos := cam_focus + Vector3(0, 20.0, 40.0)
-	var cam_look := cam_focus + Vector3(0, 0, -3.0)
+	var focus := CameraRig.focus_for(kind, bp, HALF_L)
+	cam_focus = cam_focus.lerp(focus, minf(1.0, delta * float(CameraRig.FOLLOW_RATE[kind])))
+	var cam_pos := CameraRig.position_for(kind, cam_focus)
+	var cam_look := CameraRig.look_for(kind, cam_focus)
 	# Primer plano del goleador durante la celebración.
 	var has_close := is_instance_valid(close_target)
 	var want_close := 1.0 if has_close and phase == Phase.GOAL and phase_timer < 3.3 else 0.0
@@ -1378,32 +1666,38 @@ func _place_camera(delta: float) -> void:
 		var sp := close_target.global_position
 		var t := smoothstep(0.0, 1.0, close_blend)
 		cam_pos = cam_pos.lerp(_close_cam_spot(close_target), t)
-		cam_look = cam_look.lerp(sp + Vector3(0, 1.15, 0), t)
+		cam_look = cam_look.lerp(sp + Vector3(0, 1.1, 0), t)
 	camera.global_position = cam_pos
 	camera.look_at(cam_look, Vector3.UP)
+
+# Recorrido de la presentación (u de 0 a 1): baja en espiral desde 130 m de radio y 82 m de
+# altura hasta el sitio de la cámara de juego, siempre por encima de las cubiertas.
+static func intro_camera_point(kind: int, u: float) -> Vector3:
+	var end := CameraRig.position_for(kind, Vector3.ZERO)
+	var a := lerpf(-1.25, 0.0, u)
+	var r := lerpf(130.0, end.z, u)
+	var h := end.y + (82.0 - end.y) * sqrt(maxf(0.0, (r - end.z) / (130.0 - end.z)))
+	return Vector3(sin(a) * r, h, cos(a) * r)
 
 # Sitio de la cámara del primer plano: a un lado del protagonista, hacia el centro del campo.
 func _close_cam_spot(p: Footballer) -> Vector3:
 	var sp := p.global_position
 	var side_x := -attack_dir(p.team) * 2.4
 	var side_z := 6.8 if sp.z < 22.0 else -6.8
-	return sp + Vector3(side_x, 2.1, side_z)
+	return sp + Vector3(side_x, 2.0, side_z)
 
 func _format_clock() -> String:
 	var game_seconds := int(clock / half_seconds * 2700.0) + (2700 if half == 2 else 0)
 	return "%02d:%02d" % [game_seconds / 60, game_seconds % 60]
 
+func _minute() -> int:
+	var game_seconds := int(clock / half_seconds * 2700.0)
+	return mini(game_seconds / 60 + 1, 45) + (45 if half == 2 else 0)
+
 func _update_hud(delta: float) -> void:
 	if team_info[0].is_empty():
 		return
-	score_label.text = "%s  %d - %d  %s" % [str(team_info[0]["short"]), score[0], score[1], str(team_info[1]["short"])]
-	clock_label.text = _format_clock()
-	message_time -= delta
-	message_label.visible = message_time > 0.0
-	if selected != null:
-		player_label.text = "%d · %s  (%s)" % [selected.data.number, selected.data.player_name, selected.data.position]
-	power_bar.value = charge * 100.0
-	power_bar.visible = charge_action != ""
+	match_hud.update_hud(delta, score, _format_clock(), half, selected, charge, charge_action != "")
 
 func _label(text: String, font_size: int) -> Label:
 	var l := Label.new()
@@ -1415,167 +1709,248 @@ func _label(text: String, font_size: int) -> Label:
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
-	match_hud = Control.new()
-	match_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	match_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	match_hud = MatchHud.new()
+	match_hud.game = self
 	match_hud.visible = false
+	match_hud.process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.add_child(match_hud)
-
-	var top := PanelContainer.new()
-	top.position = Vector2(20, 16)
-	var top_style := StyleBoxFlat.new()
-	top_style.bg_color = Color(0.03, 0.05, 0.12, 0.82)
-	top_style.set_content_margin_all(10)
-	top_style.set_corner_radius_all(4)
-	top.add_theme_stylebox_override("panel", top_style)
-	match_hud.add_child(top)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	top.add_child(row)
-	score_label = _label("", 24)
-	row.add_child(score_label)
-	clock_label = _label("00:00", 22)
-	clock_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
-	row.add_child(clock_label)
-
-	message_label = _label("", 26)
-	message_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message_label.position.y = 80
-	message_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	match_hud.add_child(message_label)
-
-	player_label = _label("", 18)
-	player_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	player_label.position = Vector2(20, 610)
-	match_hud.add_child(player_label)
-
-	power_bar = ProgressBar.new()
-	power_bar.position = Vector2(20, 640)
-	power_bar.custom_minimum_size = Vector2(240, 16)
-	power_bar.size = Vector2(240, 16)
-	power_bar.show_percentage = false
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(1.0, 0.75, 0.1)
-	power_bar.add_theme_stylebox_override("fill", fill)
-	power_bar.visible = false
-	match_hud.add_child(power_bar)
-
-	var help := _label("WASD/Flechas: mover · Shift: sprint · Espacio: tiro (mantén = potencia) / entrada · E: pase / presión · Q: pase alto · Tab: cambiar · Esc: menú", 13)
-	help.position = Vector2(20, 694)
-	match_hud.add_child(help)
-
-	radar = Radar.new()
+	radar = match_hud.radar
 	radar.game = self
-	radar.size = Vector2(220, 142)
-	radar.position = Vector2(1280 - 240, 720 - 162)
-	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	match_hud.add_child(radar)
+
+# ---------------------------------------------------------------- pantallas y modos
+
+func _set_screen(node: Control) -> void:
+	_close_screen()
+	screen = node
+	hud.add_child(node)
+
+func _close_screen() -> void:
+	if is_instance_valid(screen):
+		screen.queue_free()
+	screen = null
+
+func _kit_for_team(team_index: int) -> Dictionary:
+	return team_kit(all_teams[team_index], 0)
 
 func _show_menu() -> void:
+	_close_pause()
 	phase = Phase.MENU
-	_stop_all_players()
+	intro_time = 0.0
+	_clear_squads()
+	_release_ball()
+	_place_ball(Vector3(0, BALL_R, 0))
 	match_hud.visible = false
-	if is_instance_valid(menu_panel):
-		menu_panel.queue_free()
-	menu_panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.03, 0.05, 0.12, 0.9)
-	style.set_content_margin_all(22)
-	style.set_corner_radius_all(6)
-	menu_panel.add_theme_stylebox_override("panel", style)
-	hud.add_child(menu_panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	column.custom_minimum_size = Vector2(420, 0)
-	menu_panel.add_child(column)
-	var title := _label("FOOTBALL LEGACY 3D", 32)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
-	var subtitle := _label("Fútbol clásico en 3D", 16)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(subtitle)
+	var menu := MainMenu.new()
+	menu.chosen.connect(_on_mode_chosen)
+	_set_screen(menu)
 
-	home_option = _team_option(column, "Local (tú)", 0)
-	away_option = _team_option(column, "Visitante (CPU)", 1)
-	difficulty_option = _option(column, "Dificultad", ["Fácil", "Normal", "Difícil"], difficulty)
-	length_option = _option(column, "Duración por parte", ["2 min", "3 min", "5 min"], HALF_LENGTH_OPTIONS.find(half_seconds))
-	stadium_option = _option(column, "Estadio", Stadium.NAMES, stadium_index)
-	time_option = _option(column, "Hora", Stadium.TIMES, time_index)
-	# El estadio se cambia al momento: se ve detrás del menú.
-	stadium_option.item_selected.connect(func(i: int) -> void: _apply_stadium(i, time_option.selected))
-	time_option.item_selected.connect(func(i: int) -> void: _apply_stadium(stadium_option.selected, i))
+func _on_mode_chosen(mode: String) -> void:
+	match mode:
+		"amistoso":
+			_show_setup(false)
+		"copa":
+			_show_setup(true)
+		"plantillas":
+			_close_screen()
+			_open_viewer(int(settings["home"]))
+		"opciones":
+			_show_options()
+		"salir":
+			get_tree().quit()
 
-	var play := Button.new()
-	play.text = "Jugar partido"
-	play.pressed.connect(_on_play_pressed)
-	column.add_child(play)
-	var squads := Button.new()
-	squads.text = "Ver plantillas"
-	squads.pressed.connect(func() -> void: _open_viewer(home_option.selected))
-	column.add_child(squads)
-	var league := Button.new()
-	league.text = "Liga (próximamente)"
-	league.disabled = true
-	column.add_child(league)
-	var master := Button.new()
-	master.text = "Master League (próximamente)"
-	master.disabled = true
-	column.add_child(master)
-	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	play.grab_focus()
+func _show_setup(for_cup: bool) -> void:
+	settings["camera"] = options["camera"]
+	settings["stadium"] = stadium_index
+	settings["time"] = time_index
+	var setup := MatchSetup.new()
+	setup.setup(all_teams, settings, for_cup, _kit_for_team, _apply_stadium)
+	setup.confirmed.connect(_on_setup_confirmed.bind(for_cup))
+	setup.back.connect(_show_menu)
+	_set_screen(setup)
 
-func _team_option(parent: Control, caption: String, default_index: int) -> OptionButton:
-	var names: Array[String] = []
-	for t in all_teams:
-		names.append(str(t["name"]))
-	return _option(parent, caption, names, default_index)
+func _on_setup_confirmed(chosen_settings: Dictionary, for_cup: bool) -> void:
+	settings = chosen_settings.duplicate()
+	options["camera"] = int(settings["camera"])
+	difficulty = int(settings["difficulty"])
+	half_seconds = HALF_LENGTH_OPTIONS[int(settings["length"])]
+	if for_cup:
+		cup = Cup.create(all_teams, int(settings["home"]))
+		_show_cup()
+	else:
+		cup = null
+		_show_lineup(int(settings["home"]), int(settings["away"]))
 
-func _option(parent: Control, caption: String, items: Array, selected_index: int) -> OptionButton:
-	var row := HBoxContainer.new()
-	var l := _label(caption, 16)
-	l.custom_minimum_size = Vector2(190, 0)
-	row.add_child(l)
-	var opt := OptionButton.new()
-	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for item: Variant in items:
-		opt.add_item(str(item))
-	opt.select(clampi(selected_index, 0, items.size() - 1))
-	row.add_child(opt)
-	parent.add_child(row)
-	return opt
+# Alineación del equipo del jugador antes del partido.
+func _show_lineup(home_index: int, away_index: int) -> void:
+	if int(team_setup[0].get("team", -1)) != home_index:
+		team_setup[0] = _default_setup(home_index)
+	var lineup := TeamScreen.new()
+	lineup.setup(all_teams[home_index], _kit_for_team(home_index), str(team_setup[0]["formation"]), team_setup[0]["slots"], "¡A jugar!")
+	lineup.done.connect(_on_lineup_done.bind(home_index, away_index))
+	lineup.back.connect(_on_lineup_back)
+	_set_screen(lineup)
 
-func _on_play_pressed() -> void:
-	var h := home_option.selected
-	var a := away_option.selected
-	if h == a:
-		a = (a + 1) % all_teams.size()
-	difficulty = difficulty_option.selected
-	half_seconds = HALF_LENGTH_OPTIONS[length_option.selected]
+func _on_lineup_done(formation: String, slots: Array[int], home_index: int, away_index: int) -> void:
+	team_setup[0] = {"team": home_index, "formation": formation, "slots": slots.duplicate()}
 	human_team = 0
-	_start_match(h, a)
+	_start_match(home_index, away_index)
+
+func _on_lineup_back() -> void:
+	if cup != null:
+		_show_cup()
+	else:
+		_show_setup(false)
+
+func _show_cup() -> void:
+	var view := CupScreen.new()
+	view.setup(cup, _kit_for_team)
+	view.play.connect(_on_cup_play)
+	view.leave.connect(_on_cup_leave)
+	_set_screen(view)
+
+func _on_cup_play() -> void:
+	var next := cup.next_user_match()
+	if next.size() == 2:
+		_show_lineup(int(next[0]), int(next[1]))
+
+func _on_cup_leave() -> void:
+	cup = null
+	_show_menu()
+
+func _show_options() -> void:
+	var view := OptionsScreen.new()
+	view.setup(options)
+	view.closed.connect(_show_menu)
+	_set_screen(view)
+
+# ---------------------------------------------------------------- pausa
+
+func _open_pause() -> void:
+	if is_instance_valid(pause_menu):
+		return
+	charge_action = ""
+	charge = 0.0
+	get_tree().paused = true
+	pause_menu = PauseMenu.new()
+	pause_menu.camera_kind = camera_kind()
+	pause_menu.score_text = "%s %d - %d %s · %s" % [str(team_info[0]["short"]), score[0], score[1], str(team_info[1]["short"]), _format_clock()]
+	pause_menu.resume.connect(_close_pause)
+	pause_menu.lineup.connect(_pause_lineup)
+	pause_menu.camera_changed.connect(_on_pause_camera)
+	pause_menu.quit_match.connect(_quit_match)
+	hud.add_child(pause_menu)
+
+func _close_pause() -> void:
+	if is_instance_valid(pause_menu):
+		pause_menu.queue_free()
+	pause_menu = null
+	if get_tree().paused:
+		get_tree().paused = false
+		input_guard = 0.25
+
+func _on_pause_camera(kind: int) -> void:
+	options["camera"] = kind
+
+func _pause_lineup() -> void:
+	var setup: Dictionary = team_setup[human_team]
+	var lineup := TeamScreen.new()
+	lineup.process_mode = Node.PROCESS_MODE_ALWAYS
+	lineup.setup(team_info[human_team], kits[human_team]["field"], str(setup["formation"]), setup["slots"], "Volver al partido")
+	lineup.done.connect(_on_pause_lineup_done.bind(lineup))
+	lineup.back.connect(_on_pause_lineup_back.bind(lineup))
+	pause_menu.visible = false
+	pause_menu.set_process_unhandled_input(false)
+	hud.add_child(lineup)
+
+func _on_pause_lineup_done(formation: String, slots: Array[int], lineup: TeamScreen) -> void:
+	team_setup[human_team] = {"team": match_teams[human_team], "formation": formation, "slots": slots.duplicate()}
+	_apply_lineup(human_team)
+	_on_pause_lineup_back(lineup)
+
+func _on_pause_lineup_back(lineup: TeamScreen) -> void:
+	lineup.queue_free()
+	if is_instance_valid(pause_menu):
+		pause_menu.visible = true
+		pause_menu.set_process_unhandled_input(true)
+		pause_menu.focus_first()
+
+func _quit_match() -> void:
+	cup = null
+	_show_menu()
+
+# ---------------------------------------------------------------- final del partido
+
+# Autotest: energía de cada equipo (mínima, mediana y media por línea).
+func _print_stamina(moment: String) -> void:
+	for side in 2:
+		var all: Array[float] = []
+		var by_line := {}
+		for p in squad(side):
+			all.append(p.stamina)
+			var line := Formations.line(p.role)
+			if not by_line.has(line):
+				by_line[line] = []
+			(by_line[line] as Array).append(p.stamina)
+		all.sort()
+		var parts: Array[String] = []
+		for line in by_line:
+			var values: Array = by_line[line]
+			var total := 0.0
+			for v in values:
+				total += float(v)
+			parts.append("%s %.2f" % [["POR", "DEF", "MED", "DEL"][int(line)], total / values.size()])
+		print("energía %s %s: mínima %.2f, mediana %.2f (%s)" % [moment, str(team_info[side]["short"]), all[0], all[all.size() / 2], ", ".join(parts)])
 
 func _show_fulltime() -> void:
 	if autotest:
 		print("estadísticas: ", stats)
+		print("partido: ", match_stats)
+		print("goles: ", goal_log)
+		_print_stamina("final")
 		print("FINAL  %s %d - %d %s" % [str(team_info[0]["short"]), score[0], score[1], str(team_info[1]["short"])])
 		get_tree().quit()
 		return
-	menu_panel = PanelContainer.new()
-	hud.add_child(menu_panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	menu_panel.add_child(column)
-	var l := _label("Final del partido\n%s %d - %d %s" % [str(team_info[0]["name"]), score[0], score[1], str(team_info[1]["name"])], 28)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(l)
-	var back := Button.new()
-	back.text = "Volver al menú"
-	back.pressed.connect(_show_menu)
-	column.add_child(back)
-	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
-	back.grab_focus()
+	match_hud.visible = false
+	var result := ResultScreen.new()
+	if cup != null:
+		if score[0] == score[1]:
+			penalties = cup.shootout(match_teams[0], match_teams[1])
+		result.title = "Copa · %s" % cup.round_name()
+		cup.record_user_match(match_teams[0], match_teams[1], score, penalties)
+		result.buttons = [["Continuar", "cup"]]
+	else:
+		result.title = "Partido amistoso · Final"
+		result.buttons = [["Menú principal", "menu"], ["Revancha", "again"]]
+	result.names = [str(team_info[0]["name"]), str(team_info[1]["name"])]
+	result.kits = [kits[0]["field"], kits[1]["field"]]
+	result.score = score.duplicate()
+	result.pens = penalties
+	result.goals = goal_log.duplicate()
+	result.stats = _stats_table()
+	result.chosen.connect(_on_result_chosen)
+	_set_screen(result)
+
+func _stats_table() -> Dictionary:
+	var poss: Array = match_stats["poss"]
+	var total := maxf(0.001, float(poss[0]) + float(poss[1]))
+	var p0 := roundi(float(poss[0]) / total * 100.0)
+	return {
+		"Posesión": ["%d %%" % p0, "%d %%" % (100 - p0)],
+		"Tiros": match_stats["shots"],
+		"Tiros a puerta": match_stats["on_target"],
+		"Córneres": match_stats["corners"],
+	}
+
+func _on_result_chosen(key: String) -> void:
+	match key:
+		"cup":
+			_show_cup()
+		"again":
+			_show_lineup(match_teams[0], match_teams[1])
+		_:
+			_show_menu()
 
 # ---------------------------------------------------------------- visor de plantillas
 
@@ -1595,8 +1970,7 @@ var viewer_cam_pos := Vector3.ZERO
 
 func _open_viewer(team_index: int) -> void:
 	_close_viewer(false)
-	if is_instance_valid(menu_panel):
-		menu_panel.queue_free()
+	_close_screen()
 	phase = Phase.MENU
 	viewer_active = true
 	viewer_team = posmod(team_index, all_teams.size())
@@ -1647,7 +2021,8 @@ func _viewer_input() -> void:
 
 func _viewer_camera_spot() -> Vector3:
 	var p := viewer_players[viewer_index]
-	return p.global_position + Vector3(sin(viewer_angle) * viewer_dist, lerpf(1.5, 1.68, _viewer_zoom()), cos(viewer_angle) * viewer_dist)
+	var eye := PlayerVisual.EYE_HEIGHT * p.look.height_scale
+	return p.global_position + Vector3(sin(viewer_angle) * viewer_dist, lerpf(eye * 0.88, eye - 0.01, _viewer_zoom()), cos(viewer_angle) * viewer_dist)
 
 func _viewer_zoom() -> float:
 	return clampf((2.5 - viewer_dist) / 1.6, 0.0, 1.0)
@@ -1660,7 +2035,8 @@ func _place_viewer_camera(delta: float) -> void:
 	var p := viewer_players[viewer_index]
 	viewer_cam_pos = viewer_cam_pos.lerp(_viewer_camera_spot(), minf(1.0, delta * 3.0))
 	camera.global_position = viewer_cam_pos
-	camera.look_at(p.global_position + Vector3.UP * lerpf(1.15, 1.66 * p.look.height_scale, _viewer_zoom()), Vector3.UP)
+	var eye := PlayerVisual.EYE_HEIGHT * p.look.height_scale
+	camera.look_at(p.global_position + Vector3.UP * lerpf(eye * 0.69, eye - 0.035, _viewer_zoom()), Vector3.UP)
 	for q in viewer_players:
 		q.visual.set_look(camera.global_position)
 
@@ -1702,6 +2078,47 @@ func _build_viewer_ui() -> void:
 
 # ---------------------------------------------------------------- prueba automática
 
+# --uishot=NOMBRE : captura una pantalla de menú (menu, amistoso, copa, alineacion, opciones,
+# cuadro, resultado, pausa) para revisarla sin jugar.
+func _ui_shot(which: String) -> void:
+	match which:
+		"menu":
+			_show_menu()
+		"amistoso":
+			_show_setup(false)
+		"copa":
+			_show_setup(true)
+		"alineacion":
+			_show_lineup(0, 1)
+		"opciones":
+			_show_options()
+		"cuadro":
+			cup = Cup.create(all_teams, 0, 7)
+			cup.record_user_match(cup.semis[0][0], cup.semis[0][1], [2, 2] as Array[int], [4, 3])
+			_show_cup()
+		"resultado", "pausa", "partido":
+			human_team = 0
+			_start_match(0, 1)
+			intro_time = 0.0
+			phase_timer = 0.0
+			match_hud.show_message("", 0.0)
+			score = [2, 1]
+			goal_log = [{"side": 0, "name": "Jugador A", "minute": 23, "own_goal": false},
+				{"side": 1, "name": "Jugador B", "minute": 51, "own_goal": false},
+				{"side": 0, "name": "Jugador C", "minute": 77, "own_goal": false}]
+			match_stats = {"poss": [31.0, 26.0], "shots": [9, 6], "on_target": [5, 2], "corners": [4, 3]}
+			await get_tree().create_timer(2.5).timeout
+			if which == "resultado":
+				phase = Phase.FULLTIME
+				_stop_all_players()
+				_show_fulltime()
+			elif which == "pausa":
+				_open_pause()
+	await get_tree().create_timer(1.2).timeout
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(shot_path)
+	get_tree().quit()
+
 func _save_shot() -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shot_path)
@@ -1738,6 +2155,9 @@ func _start_autotest(with_human: bool) -> void:
 			var last := all_teams.size() - 1
 			home_index = clampi(int(parts[0]), 0, last)
 			away_index = clampi(int(parts[1]), 0, last) if parts.size() > 1 else (home_index + 1) % all_teams.size()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--half="):
+			half_seconds = clampf(float(a.substr(7)), 10.0, 600.0)
 	_start_match(home_index, away_index)
 
 func _autotest_tick(delta: float) -> void:
@@ -1763,6 +2183,7 @@ func _autotest_tick(delta: float) -> void:
 		_set_action("shoot", cycle > 1.0 and cycle < 1.5)
 		_set_action("pass_ball", cycle > 2.0 and cycle < 2.2)
 		_set_action("lob_pass", fmod(clock, 7.0) > 6.0 and fmod(clock, 7.0) < 6.3)
+		_set_action("through_pass", fmod(clock, 9.0) > 8.0 and fmod(clock, 9.0) < 8.2)
 		_set_action("switch_player", fmod(clock, 4.0) < 0.05)
 	var bp := ball.global_position
 	if bp.y < -1.0 or is_nan(bp.x):

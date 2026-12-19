@@ -41,6 +41,9 @@ var facial_hair := ""
 var eye_color: Color = EYE_COLORS[1]
 var face := {}
 var height_scale := 1.0
+# Estatura de ficha que corresponde a height_scale = 1. La malla mide menos (PlayerVisual.BASE_HEIGHT):
+# los futbolistas tienen proporciones más compactas, pero las diferencias entre ellos se conservan.
+const REFERENCE_HEIGHT := 1.80
 var foot := "R"
 var boot_colors: Array = BOOTS[0]
 var celebration := "celebrate"
@@ -109,7 +112,7 @@ func _apply_overrides(o: Dictionary) -> void:
 	eye_color = _color(o.get("eyes"), eye_color)
 	if o.has("height"):
 		var hgt := float(o["height"])
-		height_scale = clampf(hgt / 1.80 if hgt > 1.3 else hgt, 0.88, 1.12)
+		height_scale = clampf(hgt / REFERENCE_HEIGHT if hgt > 1.3 else hgt, 0.88, 1.12)
 	if str(o.get("foot", "")).to_upper() in ["L", "R"]:
 		foot = str(o["foot"]).to_upper()
 	if o.has("boots"):
