@@ -70,12 +70,34 @@ var home_option: OptionButton
 var away_option: OptionButton
 var difficulty_option: OptionButton
 var length_option: OptionButton
+var stadium_option: OptionButton
+var time_option: OptionButton
 var message_time := 0.0
+
+# Estadio, ambiente y redes.
+const INTRO_LEN := 5.0
+var stadium: Stadium
+var stadium_index := 0
+var time_index := 0
+var net_mats: Array[ShaderMaterial] = []
+var net_bulge := PackedFloat32Array([0.0, 0.0])
+var net_vel := PackedFloat32Array([0.0, 0.0])
+var net_pending := -1  # red a la que va el balón tras un gol
+var net_wait := 0.0
+var net_speed := 0.0
+var intro_time := 0.0  # plano aéreo del estadio antes del saque inicial
+var menu_angle := 0.6
 
 func _ready() -> void:
 	rng.randomize()
 	all_teams = RosterDatabase.load_teams()
-	PitchBuilder.build(self, HALF_L, HALF_W, GOAL_HALF_W, GOAL_H)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--stadium="):
+			stadium_index = clampi(int(arg.substr(10)), 0, Stadium.NAMES.size() - 1)
+		elif arg.begins_with("--time="):
+			time_index = clampi(int(arg.substr(7)), 0, Stadium.TIMES.size() - 1)
+	net_mats = PitchBuilder.build(self, HALF_L, HALF_W, GOAL_HALF_W, GOAL_H)
+	_apply_stadium(stadium_index, time_index)
 	_spawn_ball()
 	camera = Camera3D.new()
 	camera.fov = 42.0
@@ -92,6 +114,10 @@ func _ready() -> void:
 			viewer_spec = arg.substr(9)
 		elif arg == "--goalshot":
 			goal_shot = true
+		elif arg == "--introshot":
+			intro_shot = true
+		elif arg == "--netshot":
+			net_shot = true
 	if viewer_spec != "":
 		# --viewer=equipo,jugador,ángulo,distancia : captura del visor de plantillas.
 		var parts := viewer_spec.split(",")
@@ -130,10 +156,17 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_place_camera(delta)
+	_update_ambience(delta)
 	if viewer_active:
 		_viewer_input()
 	if phase == Phase.MENU:
 		return
+	if intro_time > 0.0:
+		var skip := Input.is_action_just_pressed("shoot") or Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("ui_accept")
+		intro_time = 0.0 if skip else maxf(0.0, intro_time - delta)
+		if intro_time <= 0.0:
+			phase_timer = minf(phase_timer, 1.5)
+			_show_message("Primera parte · Saque de centro: %s" % str(team_info[kickoff_team]["name"]), 2.0)
 	_update_hud(delta)
 	if Input.is_action_just_pressed("ui_cancel") and phase != Phase.FULLTIME:
 		_show_menu()
@@ -266,15 +299,22 @@ func _start_match(home_index: int, away_index: int) -> void:
 	away.clear()
 	selected = null
 	_make_kits()
+	_dress_crowd()
 	_build_squad(0)
 	_build_squad(1)
 	score = [0, 0]
 	half = 1
 	clock = 0.0
+	kickoff_team = 0
 	if is_instance_valid(menu_panel):
 		menu_panel.queue_free()
 	match_hud.visible = true
 	_setup_kickoff(0)
+	# Plano aéreo del estadio mientras los equipos esperan el saque (se salta con tiro o pase).
+	stadium.calm()
+	intro_time = INTRO_LEN
+	phase_timer += INTRO_LEN
+	_show_message("%s\n%s - %s" % [stadium.title(), str(team_info[0]["name"]), str(team_info[1]["name"])], INTRO_LEN - 0.4)
 
 func _make_kits() -> void:
 	var home_kit := team_kit(team_info[0], 0)
@@ -468,6 +508,10 @@ func _check_rules() -> void:
 
 func _goal_scored(side: int) -> void:
 	score[side] += 1
+	stadium.on_goal(side)
+	net_pending = 1 if ball.global_position.x > 0.0 else 0
+	net_wait = 0.7
+	net_speed = ball.linear_velocity.length()
 	_release_ball()
 	phase = Phase.GOAL
 	phase_timer = 4.0
@@ -706,6 +750,7 @@ func _launch(p: Footballer, vel: Vector3, kind := "pass") -> void:
 
 func _shoot(p: Footballer, power: float, aim_z: float) -> void:
 	_stat("tiro")
+	stadium.on_chance(p.team)
 	var d := attack_dir(p.team)
 	var bp := ball.global_position
 	var acc := p.data.shooting / 100.0
@@ -1237,16 +1282,91 @@ func _steal(p: Footballer, victim: Footballer) -> void:
 		p.visual.play_tackle()
 	_give_ball(p, false)
 
+# ---------------------------------------------------------------- estadio y ambiente
+
+func _apply_stadium(s: int, t: int) -> void:
+	stadium_index = s
+	time_index = t
+	if is_instance_valid(stadium):
+		for g in stadium.find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).material_override = null
+		remove_child(stadium)
+		stadium.queue_free()
+	stadium = Stadium.create(s, t)
+	add_child(stadium)
+	if not kits[0].is_empty():
+		_dress_crowd()
+
+# El público lleva los colores de las camisetas de cada equipo.
+func _dress_crowd() -> void:
+	var colors := []
+	for side in 2:
+		var field: Dictionary = kits[side]["field"]
+		colors.append([field["primary"], field["secondary"]])
+	stadium.setup_crowd(colors[0], colors[1])
+
+func _update_ambience(delta: float) -> void:
+	var owner_side := ball_owner.team if ball_owner != null else -1
+	var bx := ball.global_position.x if ball != null and phase != Phase.MENU else 0.0
+	stadium.update(delta, bx, owner_side)
+	if phase != Phase.MENU and not team_info[0].is_empty():
+		stadium.set_scoreboard("%s  %d - %d  %s\n%s" % [str(team_info[0]["short"]), score[0], score[1], str(team_info[1]["short"]), _format_clock()])
+	else:
+		stadium.set_scoreboard("FOOTBALL LEGACY 3D")
+	# La red se comba cuando el balón llega al fondo (o se frena contra ella) y vuelve oscilando.
+	if net_pending >= 0:
+		net_wait -= delta
+		var bp := ball.global_position
+		if absf(bp.x) > HALF_L + 1.2 or ball.linear_velocity.length() < net_speed * 0.45 or net_wait <= 0.0:
+			net_vel[net_pending] += clampf(net_speed * 0.16, 1.0, 4.5)
+			net_mats[net_pending].set_shader_parameter("bulge_center", _net_contact(bp))
+			net_pending = -1
+	for i in 2:
+		if absf(net_bulge[i]) < 0.0005 and absf(net_vel[i]) < 0.0005:
+			continue
+		net_vel[i] += (-120.0 * net_bulge[i] - 6.5 * net_vel[i]) * delta
+		net_bulge[i] += net_vel[i] * delta
+		net_mats[i].set_shader_parameter("bulge", net_bulge[i])
+
+# Punto del paño más cercano al balón (fondo, techo o lateral): ahí se centra la comba.
+func _net_contact(bp: Vector3) -> Vector3:
+	var back := HALF_L + PitchBuilder.NET_DEPTH + PitchBuilder.POST_R * 2.0
+	var to_back := back - absf(bp.x)
+	var to_top := GOAL_H - bp.y
+	var to_side := GOAL_HALF_W - absf(bp.z)
+	if to_back <= to_top and to_back <= to_side:
+		return Vector3(signf(bp.x) * back, bp.y, bp.z)
+	if to_top <= to_side:
+		return Vector3(bp.x, GOAL_H, bp.z)
+	return Vector3(bp.x, bp.y, signf(bp.z) * GOAL_HALF_W)
+
 # ---------------------------------------------------------------- cámara y HUD
 
 func _place_camera(delta: float) -> void:
 	if viewer_active:
 		_place_viewer_camera(delta)
 		return
+	if phase == Phase.MENU:
+		# Vuelta lenta por dentro del estadio detrás del menú.
+		menu_angle += delta * 0.05
+		camera.global_position = Vector3(sin(menu_angle) * 58.0, 24.0, cos(menu_angle) * 40.0)
+		camera.look_at(Vector3(0, 3.0, 0), Vector3.UP)
+		cam_focus = Vector3.ZERO
+		return
+	if intro_time > 0.0:
+		# Presentación: del aire hasta el plano de juego. La altura depende de la distancia al
+		# centro, de modo que la cámara sólo baja cuando ya está dentro del anillo de cubiertas
+		# (sin atravesar ninguna) y acaba justo en la posición de juego.
+		var u := smoothstep(0.0, 1.0, 1.0 - intro_time / INTRO_LEN)
+		var a := lerpf(-1.25, 0.0, u)
+		var r := lerpf(130.0, 40.0, u)
+		var h := 20.0 + 62.0 * sqrt((r - 40.0) / 90.0)
+		camera.global_position = Vector3(sin(a) * r, h, cos(a) * r)
+		camera.look_at(Vector3(0, 4.0, 0).lerp(Vector3(0, 0, -3.0), u), Vector3.UP)
+		cam_focus = Vector3.ZERO
+		return
 	var bp := ball.global_position if ball != null else Vector3.ZERO
 	var focus := Vector3(clampf(bp.x, -HALF_L + 14.0, HALF_L - 14.0), 0, clampf(bp.z * 0.6, -14.0, 14.0))
-	if phase == Phase.MENU:
-		focus = Vector3.ZERO
 	cam_focus = cam_focus.lerp(focus, minf(1.0, delta * 2.5))
 	var cam_pos := cam_focus + Vector3(0, 20.0, 40.0)
 	var cam_look := cam_focus + Vector3(0, 0, -3.0)
@@ -1381,6 +1501,11 @@ func _show_menu() -> void:
 	away_option = _team_option(column, "Visitante (CPU)", 1)
 	difficulty_option = _option(column, "Dificultad", ["Fácil", "Normal", "Difícil"], difficulty)
 	length_option = _option(column, "Duración por parte", ["2 min", "3 min", "5 min"], HALF_LENGTH_OPTIONS.find(half_seconds))
+	stadium_option = _option(column, "Estadio", Stadium.NAMES, stadium_index)
+	time_option = _option(column, "Hora", Stadium.TIMES, time_index)
+	# El estadio se cambia al momento: se ve detrás del menú.
+	stadium_option.item_selected.connect(func(i: int) -> void: _apply_stadium(i, time_option.selected))
+	time_option.item_selected.connect(func(i: int) -> void: _apply_stadium(stadium_option.selected, i))
 
 	var play := Button.new()
 	play.text = "Jugar partido"
@@ -1594,6 +1719,8 @@ var autotest_human := false
 var shot_path := ""
 var shot_taken := 0
 var goal_shot := false
+var intro_shot := false
+var net_shot := false
 
 func _start_autotest(with_human: bool) -> void:
 	autotest = true
@@ -1618,6 +1745,12 @@ func _autotest_tick(delta: float) -> void:
 	if shot_path != "" and shot_taken == 0:
 		# El primer plano se captura al final de la celebración, cuando el goleador ya mira a cámara.
 		var ready_shot := phase == Phase.GOAL and close_blend >= 1.0 and phase_timer < 1.2 if goal_shot else clock > 6.0
+		if intro_shot:
+			ready_shot = intro_time > 0.0 and intro_time < INTRO_LEN * 0.62
+		elif net_shot:
+			# Justo cuando la red llega a su máxima comba (normalmente aún con la cámara de juego).
+			ready_shot = phase == Phase.GOAL and (
+				(net_bulge[0] > 0.05 and net_vel[0] <= 0.0) or (net_bulge[1] > 0.05 and net_vel[1] <= 0.0))
 		if ready_shot:
 			shot_taken = 1
 			_save_shot()

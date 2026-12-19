@@ -7,7 +7,7 @@ Juego de fútbol 3D original centrado en el ritmo clásico: control preciso, pas
 ## Abrir el proyecto
 1. Instala Godot 4.3 o posterior.
 2. Importa `football-legacy/project.godot`.
-3. Ejecuta con F5. En el menú elige equipo local (tú), visitante (CPU), dificultad y duración. «Ver plantillas» abre el visor de jugadores.
+3. Ejecuta con F5. En el menú elige equipo local (tú), visitante (CPU), dificultad, duración, estadio y hora del partido. El estadio de fondo cambia al momento. «Ver plantillas» abre el visor de jugadores.
 
 ## Controles (teclado)
 | Tecla | Con balón | Sin balón (defendiendo) |
@@ -33,7 +33,7 @@ Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecl
 - **IA**: bloque que bascula con el balón, presión, cobertura, conducción evitando rivales, decisión de pase/tiro según la situación. Porteros que se colocan, salen, atajan, rechazan y sacan.
 - **Reglas**: goles, saques de banda (con el balón sobre la cabeza), de puerta, de esquina y de centro; dos partes con descanso y final.
 - **Datos**: carga `data/rosters.json` (plantillas completas) y `data/teams.json` (equipos genéricos con plantilla generada). Los atributos se derivan de la valoración y la posición si el JSON no los trae.
-- **Presentación**: estadio con gradas y vallas, marcador, reloj de partido, barra de potencia, nombre del jugador controlado, indicador bajo sus pies y radar.
+- **Interfaz**: marcador, reloj de partido, barra de potencia, nombre del jugador controlado, indicador bajo sus pies y radar.
 
 ### Apartado visual
 ![Primer plano de un gol](docs/captura-gol.png)
@@ -61,6 +61,39 @@ Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecl
 
 ![Rostros](docs/captura-rostros.png)
 
+### Estadios
+![Los cuatro estadios](docs/estadios.jpg)
+
+Hay cuatro estadios originales. Se construyen por código (`scripts/stand_geometry.gd`) a partir de la descripción de sus tribunas, y en el menú se eligen junto con la hora del partido (día, atardecer o noche):
+- **Estadio del Puerto**: cuenco cerrado de dos anfiteatros con cubierta continua, focos en el borde de la cubierta, cinta LED entre los dos pisos y dos videomarcadores colgados. Alrededor, una ciudad.
+- **Parque Ribera**: cuatro tribunas rectas, una tribuna principal de dos pisos, un fondo de pie, torres de focos en las esquinas y casas alrededor.
+- **Estadio Olímpico Sierra**: gran estadio con pista de atletismo, cubierta solo sobre las rectas, cuatro torres de focos y montañas.
+- **Campo Municipal**: tribuna cubierta pequeña, graderíos de pie, seis postes de luz, vallas impresas y árboles.
+
+Lo que tiene cada estadio:
+- **Gradas**:
+  - asientos con pasillos, vomitorios y colores por zonas;
+  - antepechos pintados o con pantalla LED;
+  - cubiertas de chapa grecada con lucernarios, pilares y escaleras.
+- **Público**: de unos 1.200 espectadores en el Municipal a unos 32.000 en el Olímpico. Cada uno es una silueta propia (pelo o gorra, ropa, bufanda) que lleva los colores del equipo al que anima, y la afición visitante se agrupa en su sector. Su reacción:
+  - se anima cuando su equipo ataca y se levanta en las ocasiones;
+  - con un gol salta y levanta los brazos, mientras la afición rival se queda sentada.
+- **Vallas LED** con patrocinadores inventados que van rotando. Con un gol todas muestran «¡GOL!».
+- **Videomarcadores** con el resultado y el reloj en directo, y **banquillos** con suplentes y cuerpo técnico.
+- **Césped**:
+  - cinco dibujos de corte cuyas franjas cambian con el ángulo de la cámara;
+  - desgaste en las áreas y el centro;
+  - líneas nítidas a cualquier distancia;
+  - zonas técnicas y, en el Olímpico, pista de atletismo.
+- **Cielo y luz**:
+  - de día, sol con sombras y nubes;
+  - al atardecer, sol bajo, cielo naranja y sombras largas;
+  - de noche, focos encendidos, estrellas y ventanas iluminadas en los edificios.
+- **Porterías y banderines**: la red tiene malla en rombo, se comba donde entra el balón y vuelve oscilando. Los banderines de córner ondean.
+- **Presentación del partido**: antes del saque, la cámara entra desde el aire hasta el plano de juego. Se salta con Espacio, E o Intro.
+
+![Partido de noche](docs/captura-noche.jpg)
+
 ## Personalizar jugadores y equipaciones (JSON)
 Bloque `look` de un jugador en `data/rosters.json`. Todos los campos son opcionales:
 ```json
@@ -85,12 +118,15 @@ Bloque `kit` de un equipo (en `rosters.json` o `teams.json`):
 godot --headless --fixed-fps 60 -- --autotest                 # CPU contra CPU, partes de 60 s
 godot --headless --fixed-fps 60 -- --autotest --human         # el local recibe pulsaciones simuladas
 godot --headless --fixed-fps 60 -- --autotest --teams=3,2     # equipos por índice (local,visitante)
+godot --headless --fixed-fps 60 -- --autotest --stadium=2 --time=2   # estadio 0-3 y hora 0 día, 1 atardecer, 2 noche
 ```
-Imprime los eventos del partido, estadísticas y el resultado final, y sale con error si el balón abandona el mundo.
+Imprime los eventos del partido, estadísticas y el resultado final, y sale con error si el balón abandona el mundo. `--stadium=` y `--time=` también sirven al abrir el juego normal: el menú arranca con ese estadio y esa hora.
 
 Las capturas necesitan ventana, no `--headless`:
 ```
 godot --fixed-fps 60 -- --autotest --shot=partido.png             # a los pocos segundos de juego
+godot --fixed-fps 60 -- --autotest --introshot --shot=intro.png   # en mitad de la presentación aérea
+godot --fixed-fps 60 -- --autotest --netshot --shot=red.png       # primer gol, con la red en su máxima comba
 godot --fixed-fps 60 -- --autotest --human --goalshot --shot=gol.png  # primer plano del primer gol
 godot -- --viewer=0,9,0,2.5 --shot=jugador.png                    # visor: equipo,jugador,ángulo,distancia
 ```
@@ -100,6 +136,7 @@ El GLB, las texturas de los dorsales y los datos de la cabeza ya vienen generado
 ```
 blender -b --python tools/blender/build_footballer.py   # assets/characters/footballer.glb (probado con Blender 5.3)
 python3 tools/make_glyphs.py                            # assets/kits/*.png y scripts/kit_glyphs.gd (Pillow)
+python3 tools/make_ads.py                               # assets/stadium/ads.png: anuncios de las vallas (Pillow)
 ```
 `tools/blender/data/cabeza_base.json` sale del paquete *Human Base Meshes* de Blender Studio (v1.4.1, CC0), en https://download.blender.org/demo/asset-bundles/human-base-meshes/. Ese paquete solo hace falta para volver a extraer la cabeza:
 ```
@@ -118,12 +155,16 @@ scripts/shirt_print.gd       Dorsal y nombre de la camiseta
 scripts/kit_glyphs.gd        Métricas de los caracteres (generado)
 scripts/player_data.gd       Atributos
 scripts/roster_database.gd   Carga de equipos JSON
-scripts/pitch_builder.gd     Estadio, campo y porterías
+scripts/pitch_builder.gd     Suelo físico, porterías con red y banderines
+scripts/stadium.gd           Estadios: diseños, luz y cielo por hora, público, vallas, marcadores, banquillos, alrededores
+scripts/stand_geometry.gd    Geometría de tribunas: gradas, antepechos, cubiertas, pilares y posición de cada espectador
 scripts/radar.gd             Radar
-shaders/                     Piel, ojos, pelo, camiseta y resto de la equipación
+shaders/                     Jugador (piel, ojos, pelo, equipación) y estadio (césped, asientos, público, vallas,
+                             focos, cubiertas, edificios, red, banderines, cielo)
 assets/characters/           Futbolista (GLB)
 assets/kits/                 Números y letras de los dorsales
-tools/                       Generadores del modelo, la cabeza y los caracteres
+assets/stadium/              Anuncios de las vallas
+tools/                       Generadores del modelo, la cabeza, los caracteres y los anuncios
 data/                        Equipos
 ```
 
@@ -133,11 +174,13 @@ data/                        Equipos
 - Sin faltas, fueras de juego, tarjetas, cambios ni penaltis.
 - Los equipos no cambian de campo en el descanso.
 - Solo teclado, para un jugador.
+- El público son siluetas dibujadas sobre planos que miran al campo, no modelos 3D. Los focos de noche son luces direccionales: los jugadores tienen una sola sombra, no una por torre.
 - El equilibrio de la IA se ha ajustado con partidos simulados; hay que afinarlo jugando.
 
 ## Derechos y créditos
 - La cabeza base procede de *Human Base Meshes* de Blender Studio, publicada como CC0 1.0 (dominio público).
-- Los números y letras de los dorsales se generan con Noto Sans (SIL Open Font License 1.1).
+- Los números y letras de los dorsales y los anuncios de las vallas se generan con Noto Sans (SIL Open Font License 1.1).
+- Los estadios son diseños originales y los patrocinadores de las vallas son marcas inventadas. No se ha extraído ni usado contenido de otros juegos.
 - Las plantillas de `rosters.json` usan nombres reales como datos de referencia para un prototipo privado. Los rostros son genéricos y no reproducen a esas personas. Para distribuir el juego hacen falta licencias de nombres, imágenes y equipaciones, o sustituirlas por equipos ficticios (como los de `teams.json`).
 
 ## Exportación
