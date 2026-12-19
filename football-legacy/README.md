@@ -1,6 +1,6 @@
 # Football Legacy 3D — Godot 4
 
-![Partido](docs/captura-partido.png)
+![Partido](docs/captura-partido.jpg)
 
 Juego de fútbol 3D original centrado en el ritmo clásico: control preciso, pases asistidos, barra de potencia y cámara de retransmisión lateral.
 
@@ -36,7 +36,7 @@ Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecl
 - **Interfaz**: marcador, reloj de partido, barra de potencia, nombre del jugador controlado, indicador bajo sus pies y radar.
 
 ### Apartado visual
-![Primer plano de un gol](docs/captura-gol.png)
+![Primer plano de un gol](docs/captura-gol.jpg)
 
 - **Futbolista con esqueleto** (38 huesos) generado por script en Blender y exportado a GLB. Cuerpo con proporciones reales y estatura propia de cada jugador.
 - **Cabeza realista** basada en la malla de dominio público (CC0) *Human Base Meshes* de Blender Studio, encajada en el cuello del cuerpo y con ojos propios. Tiene 11 rasgos ajustables (formas clave): nariz grande, chata o fina; mandíbula ancha; mentón marcado; pómulos altos; cejas prominentes; cara alargada o redonda; labios gruesos y orejas grandes. Hay 6 tonos de piel y 5 colores de ojos.
