@@ -53,6 +53,11 @@ static func generate(seed_text: String, position: String, overrides: Dictionary 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("look:" + seed_text)
 	look.skin_index = rng.randi_range(0, SKIN_TONES.size() - 1)
+	# Un tono de piel fijado en el JSON se aplica ya aquí, para que el pelo y los ojos que se
+	# eligen a continuación vayan con él.
+	var fixed_skin: Variant = overrides.get("skin")
+	if fixed_skin is int or fixed_skin is float:
+		look.skin_index = clampi(int(fixed_skin), 0, SKIN_TONES.size() - 1)
 	var dark := look.skin_index >= 3
 	look.hair_style = _weighted(rng, HAIR_STYLES, HAIR_WEIGHTS)
 	if dark and look.hair_style in ["peinado", "coleta"] and rng.randf() < 0.5:

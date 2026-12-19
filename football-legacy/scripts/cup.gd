@@ -1,18 +1,39 @@
 extends RefCounted
 class_name Cup
 
-# Copa por eliminatorias con cuatro equipos: dos semifinales y la final. El equipo del jugador
-# juega siempre como local; el otro cruce se simula con la fuerza de cada plantilla. Si hay
-# empate se tiran penaltis.
+# Copa Legacy: dieciséis selecciones. Fase de grupos (cuatro grupos de cuatro, todos contra
+# todos a una vuelta; 3 puntos la victoria y 1 el empate) y eliminatorias a partido único
+# (cuartos, semifinales y final; si hay empate, penaltis). Pasan los dos primeros de cada
+# grupo. El jugador lleva una selección; el resto de partidos se simulan con la fuerza de
+# cada plantilla. Con menos equipos en la base de datos hay menos grupos (y la eliminatoria
+# empieza en semifinales o en la final).
 
-const ROUND_NAMES := ["Semifinal", "Final"]
+const TITLE := "Copa Legacy"
+const GROUP_LETTERS := ["A", "B", "C", "D"]
+enum Stage { GROUPS, QUARTERS, SEMIS, FINAL, DONE }
+const STAGE_TITLES := ["Fase de grupos", "Cuartos de final", "Semifinales", "Final", "Copa terminada"]
+const MATCH_TITLES := ["Fase de grupos", "Cuartos de final", "Semifinal", "Final", ""]
+# Partidos de cada jornada dentro de un grupo (puestos 0-3 del sorteo).
+const SCHEDULE := [[[0, 1], [2, 3]], [[0, 2], [3, 1]], [[3, 0], [1, 2]]]
+const MATCHDAYS := 3
+# Primera eliminatoria según el número de grupos: cada cruce es [grupo, puesto, grupo, puesto]
+# (puesto 0 = primero). Los primeros juegan contra segundos de otro grupo.
+const KO_SEEDS := {
+	4: [[0, 0, 1, 1], [2, 0, 3, 1], [1, 0, 0, 1], [3, 0, 2, 1]],
+	2: [[0, 0, 1, 1], [1, 0, 0, 1]],
+	1: [[0, 0, 0, 1]],
+}
 
 var teams: Array[Dictionary] = []   # equipos de la base de datos (todos)
 var user := 0                       # índice del equipo del jugador
-var semis: Array = []               # [[local, visitante], [local, visitante]]
-var results: Array = [null, null, null]  # semifinal 1, semifinal 2, final: diccionarios de resultado
-var stage := 0                      # 0 semifinales, 1 final, 2 terminada
+var groups: Array = []              # cada grupo: Array de 4 índices de equipo (en orden de bombo)
+var matchday := 0                   # jornada de la fase de grupos que toca (0-2)
+var group_results: Array = []       # por grupo: lista de resultados
+var rounds: Array = []              # eliminatorias: cada ronda es una lista de cruces [local, visitante]
+var round_results: Array = []       # resultados de cada ronda (mismo orden que rounds)
+var stage: int = Stage.GROUPS
 var rng := RandomNumberGenerator.new()
+var _tiebreak := {}                 # desempate final (sorteo) de cada equipo
 
 static func create(all_teams: Array[Dictionary], user_team: int, seed_value := 0) -> Cup:
 	var cup := Cup.new()
@@ -22,77 +43,352 @@ static func create(all_teams: Array[Dictionary], user_team: int, seed_value := 0
 		cup.rng.seed = seed_value
 	else:
 		cup.rng.randomize()
-	var others: Array[int] = []
-	for i in all_teams.size():
-		if i != user_team:
-			others.append(i)
-	# Sorteo: el rival del jugador sale al azar; los otros dos juegan la otra semifinal.
-	for i in range(others.size() - 1, 0, -1):
-		var j := cup.rng.randi_range(0, i)
-		var t := others[i]
-		others[i] = others[j]
-		others[j] = t
-	cup.semis = [[user_team, others[0]], [others[1], others[2]] if others.size() > 2 else [others[1], others[0]]]
+	cup._draw(cup._pick_entrants())
 	return cup
 
+# Selecciones (con bandera) por fuerza; si el jugador eligió un club, entra en lugar de la
+# más débil. Si no hay bastantes selecciones, se completa con clubes.
+func _pick_entrants() -> Array[int]:
+	var nations: Array[int] = []
+	var clubs: Array[int] = []
+	for i in teams.size():
+		if RosterDatabase.is_national(teams[i]):
+			nations.append(i)
+		else:
+			clubs.append(i)
+	var by_strength := func(a: int, b: int) -> bool: return strength(a) > strength(b)
+	nations.sort_custom(by_strength)
+	clubs.sort_custom(by_strength)
+	var pool: Array[int] = []
+	pool.assign(nations)
+	pool.append_array(clubs)
+	var count := clampi(pool.size() / 4, 1, 4) * 4
+	var chosen: Array[int] = []
+	chosen.assign(pool.slice(0, count))
+	if not chosen.has(user):
+		chosen[chosen.size() - 1] = user
+	return chosen
+
+# Sorteo con bombos: los equipos se ordenan por fuerza y cada grupo recibe uno de cada bombo.
+func _draw(entrants: Array[int]) -> void:
+	entrants.sort_custom(func(a: int, b: int) -> bool: return strength(a) > strength(b))
+	var n := entrants.size() / 4
+	groups.clear()
+	for g in n:
+		groups.append([])
+	for pot in 4:
+		var drawn: Array[int] = []
+		drawn.assign(entrants.slice(pot * n, pot * n + n))
+		_shuffle(drawn)
+		for g in n:
+			(groups[g] as Array).append(drawn[g])
+	group_results.clear()
+	for g in n:
+		group_results.append([])
+	for t in entrants:
+		_tiebreak[t] = rng.randf()
+	matchday = 0
+	stage = Stage.GROUPS
+	rounds.clear()
+	round_results.clear()
+
+func _shuffle(list: Array[int]) -> void:
+	for i in range(list.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t := list[i]
+		list[i] = list[j]
+		list[j] = t
+
+# ---------------------------------------------------------------- consultas
+
+func entrants() -> Array[int]:
+	var list: Array[int] = []
+	for g: Array in groups:
+		for t: int in g:
+			list.append(t)
+	return list
+
 func finished() -> bool:
-	return stage >= 2
+	return stage == Stage.DONE
+
+func is_knockout() -> bool:
+	return stage != Stage.GROUPS and stage != Stage.DONE
+
+func group_of(team: int) -> int:
+	for g in groups.size():
+		if (groups[g] as Array).has(team):
+			return g
+	return -1
+
+# Partidos de la jornada md en el grupo g: [[local, visitante], ...].
+func fixtures(g: int, md: int) -> Array:
+	var out := []
+	for pair: Array in SCHEDULE[md]:
+		out.append([groups[g][pair[0]], groups[g][pair[1]]])
+	return out
+
+# Resultado de un partido ya jugado entre dos equipos del grupo (o null).
+func group_result(g: int, home: int, away: int) -> Variant:
+	for r: Dictionary in group_results[g]:
+		if int(r["home"]) == home and int(r["away"]) == away:
+			return r
+	return null
+
+# Clasificación de un grupo: puntos, diferencia de goles, goles a favor y sorteo.
+func standings(g: int) -> Array[Dictionary]:
+	var table := {}
+	for t: int in groups[g]:
+		table[t] = {"team": t, "pj": 0, "g": 0, "e": 0, "p": 0, "gf": 0, "gc": 0, "pts": 0}
+	for r: Dictionary in group_results[g]:
+		var sc: Array = r["score"]
+		for side in 2:
+			var row: Dictionary = table[int(r["home"] if side == 0 else r["away"])]
+			var mine := int(sc[side])
+			var theirs := int(sc[1 - side])
+			row["pj"] += 1
+			row["gf"] += mine
+			row["gc"] += theirs
+			if mine > theirs:
+				row["g"] += 1
+				row["pts"] += 3
+			elif mine == theirs:
+				row["e"] += 1
+				row["pts"] += 1
+			else:
+				row["p"] += 1
+	var rows: Array[Dictionary] = []
+	for t: int in groups[g]:
+		rows.append(table[t])
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["pts"]) != int(b["pts"]):
+			return int(a["pts"]) > int(b["pts"])
+		var da := int(a["gf"]) - int(a["gc"])
+		var db := int(b["gf"]) - int(b["gc"])
+		if da != db:
+			return da > db
+		if int(a["gf"]) != int(b["gf"]):
+			return int(a["gf"]) > int(b["gf"])
+		return float(_tiebreak[int(a["team"])]) > float(_tiebreak[int(b["team"])]))
+	return rows
+
+# Etapa a la que corresponde la ronda de eliminatorias número i.
+func round_stage(i: int) -> int:
+	return Stage.FINAL - knockout_rounds() + 1 + i
+
+func knockout_rounds() -> int:
+	return int({4: 3, 2: 2, 1: 1}.get(groups.size(), 1))
+
+# Partido que le toca al jugador: [jugador, rival], o [] si ya no juega más.
+func next_user_match() -> Array:
+	if stage == Stage.DONE:
+		return []
+	if stage == Stage.GROUPS:
+		var g := group_of(user)
+		for pair: Array in fixtures(g, matchday):
+			if pair.has(user):
+				return [user, int(pair[1]) if int(pair[0]) == user else int(pair[0])]
+		return []
+	for pair: Array in rounds[rounds.size() - 1]:
+		if pair.has(user):
+			return [user, int(pair[1]) if int(pair[0]) == user else int(pair[0])]
+	return []
 
 func eliminated() -> bool:
-	for i in 3:
-		var r: Variant = results[i]
-		if r is Dictionary and user in [(r as Dictionary)["home"], (r as Dictionary)["away"]] and int((r as Dictionary)["winner"]) != user:
-			return true
-	return false
-
-func final_pair() -> Array:
-	var a: Variant = results[0]
-	var b: Variant = results[1]
-	if a == null or b == null:
-		return []
-	return [int((a as Dictionary)["winner"]), int((b as Dictionary)["winner"])]
-
-# Partido que le toca al jugador: [local, visitante], o [] si ya no juega más.
-func next_user_match() -> Array:
-	if finished() or eliminated():
-		return []
-	if stage == 0:
-		return semis[0]
-	var f := final_pair()
-	if f.is_empty():
-		return []
-	return [user, f[1] if f[0] == user else f[0]]
-
-func round_name() -> String:
-	return ROUND_NAMES[mini(stage, 1)]
+	if stage == Stage.GROUPS:
+		return false
+	if stage == Stage.DONE:
+		return champion() != user
+	return next_user_match().is_empty()
 
 func champion() -> int:
-	var r: Variant = results[2]
-	return int((r as Dictionary)["winner"]) if r is Dictionary else -1
+	if stage != Stage.DONE or round_results.is_empty():
+		return -1
+	var last: Array = round_results[round_results.size() - 1]
+	return int((last[0] as Dictionary)["winner"]) if not last.is_empty() else -1
 
-# Resultado del partido del jugador. pens: [] si no hubo penaltis.
+# Último puesto alcanzado por el jugador, para el resumen: «Campeones», «Final»...
+func user_finish() -> String:
+	if champion() == user:
+		return "Campeones"
+	for i in range(rounds.size() - 1, -1, -1):
+		for pair: Array in rounds[i]:
+			if pair.has(user):
+				return "Subcampeones" if round_stage(i) == Stage.FINAL else "Eliminados en %s" % STAGE_TITLES[round_stage(i)].to_lower()
+	return "Eliminados en la fase de grupos"
+
+# Título del partido que toca: «Fase de grupos · Jornada 2», «Cuartos de final», «Final»...
+func round_title() -> String:
+	if stage == Stage.GROUPS:
+		return "Fase de grupos · Jornada %d" % (matchday + 1)
+	return MATCH_TITLES[stage]
+
+func stage_title() -> String:
+	return STAGE_TITLES[stage]
+
+# ¿Es la final la eliminatoria que toca?
+func is_final() -> bool:
+	return stage == Stage.FINAL
+
+# Nombre de cada partido de una ronda en el cuadro: «Cuartos 2», «Semifinal 1», «Final».
+func match_caption(round_index: int, i: int) -> String:
+	match round_stage(round_index):
+		Stage.QUARTERS:
+			return "Cuartos %d" % (i + 1)
+		Stage.SEMIS:
+			return "Semifinal %d" % (i + 1)
+	return "Final"
+
+# Quién ocupará un hueco del cuadro que aún no se conoce: «1.º Grupo A», «Ganador de cuartos 2».
+func slot_label(round_index: int, i: int, side: int) -> String:
+	if round_index == 0:
+		var seed: Array = KO_SEEDS[groups.size()][i]
+		return "%d.º Grupo %s" % [int(seed[side * 2 + 1]) + 1, GROUP_LETTERS[int(seed[side * 2])]]
+	return "Ganador de %s" % match_caption(round_index - 1, i * 2 + side).to_lower()
+
+# Resultados de la jornada md en el grupo g (en el orden de SCHEDULE), o [] si no se ha jugado.
+func matchday_results(g: int, md: int) -> Array:
+	var list: Array = group_results[g]
+	var per_day := (SCHEDULE[0] as Array).size()
+	if list.size() < (md + 1) * per_day:
+		return []
+	return list.slice(md * per_day, (md + 1) * per_day)
+
+# Jornadas ya jugadas en la fase de grupos.
+func matchdays_played() -> int:
+	return MATCHDAYS if stage != Stage.GROUPS else matchday
+
+# Texto del botón para jugar el siguiente partido.
+func play_label() -> String:
+	match stage:
+		Stage.GROUPS:
+			return "Jugar jornada %d" % (matchday + 1)
+		Stage.QUARTERS:
+			return "Jugar cuartos"
+		Stage.SEMIS:
+			return "Jugar semifinal"
+		Stage.FINAL:
+			return "Jugar la final"
+	return ""
+
+# Cómo llega un equipo a su próximo partido: puesto y puntos en el grupo o su último cruce.
+func team_path(t: int) -> String:
+	for ri in range(round_results.size() - 1, -1, -1):
+		for r: Dictionary in round_results[ri]:
+			if int(r["home"]) != t and int(r["away"]) != t:
+				continue
+			var mine := 0 if int(r["home"]) == t else 1
+			var other := int(r["away"]) if mine == 0 else int(r["home"])
+			var sc: Array = r["score"]
+			var text := "%d-%d" % [int(sc[mine]), int(sc[1 - mine])]
+			var pens: Array = r["pens"]
+			if pens.size() == 2:
+				text += " (%d-%d pen.)" % [int(pens[mine]), int(pens[1 - mine])]
+			var verb := "ganó a" if int(r["winner"]) == t else "cayó ante"
+			return "%s: %s %s %s" % [STAGE_TITLES[round_stage(ri)], verb, str(teams[other]["name"]), text]
+	var g := group_of(t)
+	if g < 0:
+		return ""
+	var rows := standings(g)
+	for pos in rows.size():
+		if int(rows[pos]["team"]) == t and int(rows[pos]["pj"]) > 0:
+			return "%d.º del Grupo %s · %d pts" % [pos + 1, GROUP_LETTERS[g], int(rows[pos]["pts"])]
+	return "Grupo %s · media %d" % [GROUP_LETTERS[g], roundi(strength(t))]
+
+# ---------------------------------------------------------------- avanzar
+
+# Resultado del partido del jugador (home = jugador). pens: [] si no hubo penaltis.
 func record_user_match(home: int, away: int, score: Array[int], pens: Array) -> void:
-	var r := _result(home, away, score, pens)
-	if stage == 0:
-		results[0] = r
-		# El otro cruce se juega a la vez.
-		results[1] = simulate(int(semis[1][0]), int(semis[1][1]))
-		stage = 1 if int(r["winner"]) == user else 2
-		if stage == 2:
-			var f := final_pair()
-			results[2] = simulate(f[0], f[1])
-	else:
-		results[2] = r
-		stage = 2
+	if stage == Stage.GROUPS:
+		var g := group_of(user)
+		for gi in groups.size():
+			for pair: Array in fixtures(gi, matchday):
+				var r: Dictionary
+				if gi == g and pair.has(home) and pair.has(away):
+					r = _oriented(int(pair[0]), int(pair[1]), home, score, pens, false)
+				else:
+					r = simulate(int(pair[0]), int(pair[1]), false)
+				(group_results[gi] as Array).append(r)
+		matchday += 1
+		if matchday >= MATCHDAYS:
+			_start_knockout()
+	elif stage != Stage.DONE:
+		var results: Array = []
+		for pair: Array in rounds[rounds.size() - 1]:
+			if pair.has(home) and pair.has(away):
+				results.append(_oriented(int(pair[0]), int(pair[1]), home, score, pens, true))
+			else:
+				results.append(simulate(int(pair[0]), int(pair[1]), true))
+		round_results.append(results)
+		_next_round()
+	if stage != Stage.DONE and next_user_match().is_empty():
+		simulate_rest()
 
-func _result(home: int, away: int, score: Array, pens: Array) -> Dictionary:
-	var winner := home if int(score[0]) > int(score[1]) else away
-	if int(score[0]) == int(score[1]) and pens.size() == 2:
+# Resultado de un cruce visto desde su local, a partir del marcador del jugador.
+func _oriented(pair_home: int, pair_away: int, user_side_team: int, score: Array, pens: Array, knockout: bool) -> Dictionary:
+	if pair_home == user_side_team:
+		return _result(pair_home, pair_away, score, pens, knockout)
+	var p := [] if pens.size() != 2 else [pens[1], pens[0]]
+	return _result(pair_home, pair_away, [score[1], score[0]], p, knockout)
+
+func _start_knockout() -> void:
+	var tables: Array = []
+	for g in groups.size():
+		tables.append(standings(g))
+	var first: Array = []
+	for seed: Array in KO_SEEDS[groups.size()]:
+		var a: Dictionary = tables[int(seed[0])][int(seed[1])]
+		var b: Dictionary = tables[int(seed[2])][int(seed[3])]
+		first.append([int(a["team"]), int(b["team"])])
+	rounds.append(first)
+	stage = round_stage(0)
+
+func _next_round() -> void:
+	var last: Array = round_results[round_results.size() - 1]
+	if last.size() == 1:
+		stage = Stage.DONE
+		return
+	var next: Array = []
+	for i in range(0, last.size(), 2):
+		next.append([int((last[i] as Dictionary)["winner"]), int((last[i + 1] as Dictionary)["winner"])])
+	rounds.append(next)
+	stage = round_stage(rounds.size() - 1)
+
+# El jugador ya no juega: se simula lo que queda hasta conocer al campeón.
+func simulate_rest() -> void:
+	while stage == Stage.GROUPS:
+		for gi in groups.size():
+			for pair: Array in fixtures(gi, matchday):
+				(group_results[gi] as Array).append(simulate(int(pair[0]), int(pair[1]), false))
+		matchday += 1
+		if matchday >= MATCHDAYS:
+			_start_knockout()
+	while stage != Stage.DONE:
+		var results: Array = []
+		for pair: Array in rounds[rounds.size() - 1]:
+			results.append(simulate(int(pair[0]), int(pair[1]), true))
+		round_results.append(results)
+		_next_round()
+
+func _result(home: int, away: int, score: Array, pens: Array, knockout: bool) -> Dictionary:
+	var winner := -1
+	if int(score[0]) != int(score[1]):
+		winner = home if int(score[0]) > int(score[1]) else away
+	elif knockout and pens.size() == 2:
 		winner = home if int(pens[0]) > int(pens[1]) else away
-	return {"home": home, "away": away, "score": [int(score[0]), int(score[1])], "pens": pens, "winner": winner}
+	return {"home": home, "away": away, "score": [int(score[0]), int(score[1])], "pens": pens if knockout else [], "winner": winner}
+
+# ---------------------------------------------------------------- simulación
+
+# Fuerza de un equipo: media de sus valoraciones.
+func strength(team_index: int) -> float:
+	var total := 0.0
+	var players: Array = teams[team_index]["players"]
+	for item: Variant in players:
+		total += (item as PlayerData).rating
+	return total / maxf(1.0, players.size())
 
 # Fuerza de ataque y de defensa de una plantilla (media de sus líneas).
-func _strength(team_index: int) -> Vector2:
+func _lines(team_index: int) -> Vector2:
 	var att := 0.0
 	var defn := 0.0
 	var na := 0
@@ -108,14 +404,14 @@ func _strength(team_index: int) -> Vector2:
 			nd += 1
 	return Vector2(att / maxf(1.0, na), defn / maxf(1.0, nd))
 
-func simulate(home: int, away: int) -> Dictionary:
-	var sh := _strength(home)
-	var sa := _strength(away)
+func simulate(home: int, away: int, knockout := true) -> Dictionary:
+	var sh := _lines(home)
+	var sa := _lines(away)
 	var score: Array[int] = [_goals(sh.x - sa.y), _goals(sa.x - sh.y)]
 	var pens: Array = []
-	if score[0] == score[1]:
+	if knockout and score[0] == score[1]:
 		pens = shootout(home, away)
-	return _result(home, away, score, pens)
+	return _result(home, away, score, pens, knockout)
 
 # Goles de un equipo: Poisson con media según la diferencia entre su ataque y la defensa rival.
 func _goals(edge: float) -> int:

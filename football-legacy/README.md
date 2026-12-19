@@ -11,7 +11,7 @@ Juego de fútbol 3D original centrado en el ritmo clásico: control preciso, pas
 2. Importa `football-legacy/project.godot`.
 3. Ejecuta con F5. El menú principal ofrece:
    - **Partido amistoso**: eliges los dos equipos (con su escudo y sus medias de ataque, medio y defensa), la dificultad, la duración, el estadio, la hora y la cámara. El estadio de fondo cambia al momento. Después ajustas la alineación.
-   - **Copa**: cuatro equipos por eliminatorias (semifinal y final). El otro cruce se juega a la vez y, si un partido acaba en empate, se decide en los penaltis.
+   - **Copa Legacy**: dieciséis selecciones en cuatro grupos, cuartos, semifinales y final (ver más abajo).
    - **Plantillas**: el visor de jugadores.
    - **Opciones**: cámara, nombre sobre el jugador, radar y tabla de controles.
    - «Liga» y «Master League» aparecen como próximamente.
@@ -52,14 +52,34 @@ En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cáma
 - **Alineación y sistemas**: siete sistemas (4-4-2, 4-3-3, 4-2-3-1, 4-1-2-1-2, 4-5-1, 3-5-2 y 5-3-2) en una pizarra. Al elegir un sistema, cada jugador va al puesto más parecido al suyo. Pulsando dos jugadores se intercambian, y se ve si juegan en su puesto, se adaptan o están fuera de sitio. La ficha muestra un hexágono con velocidad, tiro, pase, regate, defensa y físico. El sistema se puede cambiar en la pausa. La CPU juega con el sistema de su equipo.
 - **IA**: bloque que bascula con el balón, presión, cobertura, conducción evitando rivales, decisión de pase, pase al hueco o tiro según la situación. Porteros que se colocan, salen, atajan, rechazan y sacan. Que el portero pare depende de por dónde pasa el balón respecto a su cuerpo, de su velocidad y de la calidad del portero.
 - **Reglas**: goles, saques de banda (con el balón sobre la cabeza), de puerta, de esquina y de centro; dos partes con descanso y final.
-- **Datos**: carga `data/rosters.json` (plantillas completas) y `data/teams.json` (equipos genéricos con plantilla generada). Los atributos se derivan de la valoración y la posición si el JSON no los trae.
+- **Datos**: carga `data/rosters.json` (plantillas completas), `data/nations.json` (catorce selecciones con jugadores de nombres inventados) y `data/teams.json` (clubes genéricos con plantilla generada). Los atributos se derivan de la valoración y la posición si el JSON no los trae.
+- **Selecciones y banderas**: las dieciséis selecciones llevan la bandera de su país en los menús, el marcador, la copa y la grada, donde su afición ondea banderas. Los clubes muestran un escudo y un estandarte dibujados con los colores de su camiseta.
 - **Interfaz**:
-  - marcador con los escudos de los equipos (dibujados con los colores de la camiseta), reloj y parte;
+  - marcador con la bandera de cada selección (o el escudo del club), reloj y parte;
   - apellido y flecha sobre el jugador controlado (se ocultan en el primer plano del gol);
   - ficha abajo a la izquierda con su puesto, dorsal, nombre, energía y potencia del golpeo;
   - radar abajo en el centro.
 - **Cámaras**: amplia (todo el ancho del campo), normal (la de serie) y cercana. Se eligen al preparar el partido, en Opciones o en la pausa. Están cerca del juego para que los jugadores se vean grandes (con la normal, unos 65 píxeles de alto a 720p en el centro de la imagen) y siguen el balón hasta la banda más cercana sin perderlo. Las tres se han comprobado contra la geometría de los cuatro estadios para que no atraviesen ninguna grada.
-- **Final del partido**: resultado con goleadores y minuto, posesión, tiros, tiros a puerta y córneres. En el amistoso se puede jugar la revancha; en la copa se vuelve al cuadro.
+- **Final del partido**: resultado con goleadores y minuto, posesión, tiros, tiros a puerta y córneres. En el amistoso se puede jugar la revancha; en la copa se vuelve a la clasificación o al cuadro y, tras la final, llega la entrega del trofeo.
+
+### Copa Legacy
+![Copa Legacy: grupos, cuadro, presentación de la final y entrega del trofeo](docs/copa.jpg)
+
+- **Sorteo**: las dieciséis selecciones se reparten en cuatro bombos según su fuerza y cada grupo recibe una de cada bombo. Las filas de los grupos van entrando bombo a bombo; Intro, Esc o un clic completan el sorteo de golpe. Si eliges un club, entra en lugar de la selección más débil.
+- **Fase de grupos**: tres jornadas a una vuelta. Cada tabla muestra PJ, G, E, P, DG y puntos, marca a los dos que pasan y a tu equipo, y da los resultados de la última jornada y los cruces de la siguiente. Los demás partidos se simulan según la fuerza de los equipos.
+- **Cuadro final**: cuartos (el primero de un grupo contra el segundo de otro), semifinales y final. Cada cruce muestra el marcador y, si hubo empate, los penaltis. Las casillas sin decidir dicen de dónde saldrá cada equipo («1.º Grupo A», «Ganador de cuartos 2») y tu camino va resaltado. Se pasa de los grupos al cuadro con un botón.
+- **Presentación de cada partido**: antes de jugar, una cortinilla con la fase (fase de grupos con la jornada y el grupo, cuartos de final, semifinal o «La gran final»), los dos equipos con su bandera, cómo llegó cada uno («Cuartos de final: ganó a Inglaterra 2-1», «1.º del Grupo A · 7 pts»), el estadio y la hora. En la final, los rayos y las líneas son dorados. Intro sigue a la alineación y Esc vuelve a la copa.
+- **La final** se juega de noche en el Estadio Olímpico Sierra.
+- **Entrega del trofeo**: al acabar la final, el campeón va al centro del campo y la cámara se acerca mientras el capitán sostiene la copa. Al levantarla:
+  - el capitán la alza varias veces y sus compañeros saltan y celebran a su alrededor;
+  - los subcampeones miran desde un lado, algunos cabizbajos;
+  - cae confeti con los colores del campeón, vuelan serpentinas doradas y plateadas, saltan fuentes de chispas y estallan fuegos artificiales;
+  - la afición del campeón celebra, la rival calla, y los videomarcadores dicen «¡CAMPEONES!»;
+  - un rótulo con la bandera presenta al campeón mientras la cámara gira despacio alrededor del grupo.
+
+  El trofeo es un diseño original hecho por código (copa de dos asas sobre una peana de piedra verde). Intro salta hasta el momento de levantarla y después vuelve al cuadro de la copa.
+
+![Entrega del trofeo](docs/copa-trofeo.jpg)
 
 ### Apartado visual
 ![Primer plano de un gol](docs/captura-gol.jpg)
@@ -70,7 +90,7 @@ En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cáma
 - **Pelo**: 8 peinados (corto, peinado, rapado, rizado, cresta, melena, coleta, calvo) y 4 tipos de vello facial (barba corta, barba, perilla, bigote) con el borde fundido con la piel. Hay 6 colores de pelo.
 - **Pelo con movimiento**: la melena y la coleta son cadenas de muelles con inercia, aire y gravedad, y chocan con la cabeza.
 - **Equipaciones**:
-  - camiseta con dibujo (liso, rayas, aros, mitades, banda diagonal, rayas finas), mangas, ribetes y escudo;
+  - camiseta con dibujo (liso, rayas, aros, mitades, banda diagonal, rayas finas, cuadros), mangas, ribetes y escudo;
   - dorsal delante y detrás y nombre a la espalda;
   - pliegues sombreados y faldón con física (cuatro muelles en el bajo que reaccionan al correr y girar);
   - pantalón con franja, medias con banda, 8 combinaciones de botas y guantes de portero.
@@ -103,7 +123,8 @@ Lo que tiene cada estadio:
   - cubiertas de chapa grecada con lucernarios, pilares y escaleras.
 - **Público**: de unos 1.200 espectadores en el Municipal a unos 32.000 en el Olímpico. Cada uno es una silueta propia (pelo o gorra, ropa, bufanda) que lleva los colores del equipo al que anima, y la afición visitante se agrupa en su sector. Su reacción:
   - se anima cuando su equipo ataca y se levanta en las ocasiones;
-  - con un gol salta y levanta los brazos, mientras la afición rival se queda sentada.
+  - con un gol salta y levanta los brazos, mientras la afición rival se queda sentada;
+  - en los partidos de selecciones ondea banderas de su país, y en los de clubes, estandartes con sus colores.
 - **Vallas LED** con patrocinadores inventados que van rotando. Con un gol todas muestran «¡GOL!».
 - **Videomarcadores** con el resultado y el reloj en directo, y **banquillos** con suplentes y cuerpo técnico.
 - **Césped**:
@@ -137,18 +158,22 @@ Bloque `kit` de un equipo (en `rosters.json` o `teams.json`):
 "kit": {"pattern": "vertical_stripes", "stripes": 5, "stripe_color": "#FFFFFF", "sleeve_color": "#C71924",
         "trim_color": "#FFFFFF", "number_color": "#FFFFFF", "shorts_color": "#FFFFFF", "socks_color": "#C71924"}
 ```
-- `pattern` admite `plain`/`liso`, `vertical_stripes`/`rayas`, `hoops`/`aros`, `halves`/`mitades`, `sash`/`banda` y `pinstripes`/`rayas_finas`.
+- `pattern` admite `plain`/`liso`, `vertical_stripes`/`rayas`, `hoops`/`aros`, `halves`/`mitades`, `sash`/`banda`, `pinstripes`/`rayas_finas` y `checks`/`cuadros`.
 - `stripes` (número de rayas) se aplica a las rayas y a las rayas finas.
-- El color principal es el del equipo: `primary_color` en `rosters.json` y `color` en `teams.json`.
+- El color principal es el del equipo: `primary_color` en `rosters.json` y `nations.json`, y `color` en `teams.json`.
+
+Una selección se distingue por el campo `flag` (en `rosters.json` o `nations.json`): el nombre de su bandera en `assets/flags/` sin la extensión, por ejemplo `"flag": "brasil"`. Un equipo sin `flag` se trata como club.
 
 ## Prueba automática y capturas
 ```
 godot --headless --fixed-fps 60 -- --autotest                 # CPU contra CPU, partes de 60 s
 godot --headless --fixed-fps 60 -- --autotest --human         # el local recibe pulsaciones simuladas
-godot --headless --fixed-fps 60 -- --autotest --teams=3,2     # equipos por índice (local,visitante)
+godot --headless --fixed-fps 60 -- --autotest --teams=BRA,ESP   # equipos por abreviatura o por índice (local,visitante)
 godot --headless --fixed-fps 60 -- --autotest --stadium=2 --time=2   # estadio 0-3 y hora 0 día, 1 atardecer, 2 noche
 godot --headless --fixed-fps 60 -- --autotest --half=180      # partes de 180 s, como la duración de serie
 ```
+Las abreviaturas, en el orden de los índices (0 a 17): ARG, FRA, BRA, ALE, ESP, ING, POR, PBA, ITA, CRO, URU, COL, MAR, SEN, MEX, JPN y los clubes AZU y ROJ.
+
 Imprime los eventos del partido, las estadísticas, el registro de goles, la energía de cada línea en el descanso y al final, y el resultado. También da el error medio y máximo de caída de los balones altos. Sale con error si el balón abandona el mundo. `--stadium=`, `--time=` y `--camera=` (0 amplia, 1 normal, 2 cercana) también sirven al abrir el juego normal.
 
 Las capturas necesitan ventana, no `--headless`:
@@ -159,7 +184,9 @@ godot --fixed-fps 60 -- --autotest --netshot --shot=red.png       # primer gol, 
 godot --fixed-fps 60 -- --autotest --human --goalshot --shot=gol.png  # primer plano del primer gol
 godot -- --viewer=0,9,0,2.5 --shot=jugador.png                    # visor: equipo,jugador,ángulo,distancia
 godot -- --uishot=alineacion --shot=menu.png                       # pantallas: menu, amistoso, copa, alineacion,
-                                                                   # opciones, cuadro, partido, pausa, resultado
+                                                                   # opciones, partido, pausa, resultado, sorteo,
+                                                                   # grupos, cuadro, campeon, fase, fase_final
+godot -- --uishot=ceremonia --stadium=2 --time=2 --at=6 --shot=t.png  # entrega del trofeo, a los 6 s
 ```
 
 ## Regenerar los recursos
@@ -168,6 +195,8 @@ El GLB, las texturas de los dorsales y los datos de la cabeza ya vienen generado
 blender -b --python tools/blender/build_footballer.py   # assets/characters/footballer.glb (probado con Blender 5.3)
 python3 tools/make_glyphs.py                            # assets/kits/*.png y scripts/kit_glyphs.gd (Pillow)
 python3 tools/make_ads.py                               # assets/stadium/ads.png: anuncios de las vallas (Pillow)
+python3 tools/make_nations.py                           # data/nations.json: selecciones con jugadores inventados
+python3 tools/make_flags.py                             # assets/flags/*.png: banderas (Pillow)
 ```
 `tools/blender/data/cabeza_base.json` sale del paquete *Human Base Meshes* de Blender Studio (v1.4.1, CC0), en https://download.blender.org/demo/asset-bundles/human-base-meshes/. Ese paquete solo hace falta para volver a extraer la cabeza:
 ```
@@ -182,9 +211,15 @@ scripts/main.gd              Partido: fases, reglas, posesión, física del bal�
 scripts/footballer.gd        Futbolista: datos, movimiento con inercia, energía, puesto en el sistema
 scripts/formations.gd        Sistemas de juego, abreviaturas de puesto y reparto automático de jugadores
 scripts/camera_rig.gd        Tipos de cámara de juego
-scripts/cup.gd               Copa: sorteo, cuadro, simulación del otro cruce y penaltis
-scripts/ui/                  Menú principal, preparación del partido, alineación, copa, opciones, pausa,
-                             marcador del partido, resultado final, escudos y estilo común
+scripts/cup.gd               Copa: sorteo por bombos, grupos y clasificación, cuadro, simulación de los demás
+                             partidos y penaltis
+scripts/ceremony.gd          Entrega del trofeo: colocación de los equipos, levantamiento, cámara, confeti,
+                             serpentinas, chispas y fuegos artificiales
+scripts/trophy.gd            Trofeo de la copa (geometría por código)
+scripts/flag_art.gd          Banderas de las selecciones y estandartes de los clubes
+scripts/ui/                  Menú principal, preparación del partido, alineación, copa (grupos, sorteo y cuadro),
+                             presentación de fase, rótulo del campeón, opciones, pausa, marcador del partido,
+                             resultado final, escudos y banderas, y estilo común
 scripts/player_visual.gd     Modelo animado: mallas, materiales, AnimationTree, acciones
 scripts/player_look.gd       Aspecto del jugador (piel, pelo, rasgos, estatura...) y lectura del bloque "look"
 scripts/secondary_motion.gd  Mirada, pelo y faldón con muelles
@@ -197,13 +232,16 @@ scripts/stadium.gd           Estadios: diseños, luz y cielo por hora, público,
 scripts/ground_shadows.gd    Sombras de los focos y de contacto bajo jugadores y balón
 scripts/stand_geometry.gd    Geometría de tribunas: gradas, antepechos, cubiertas, pilares y posición de cada espectador
 scripts/radar.gd             Radar
-shaders/                     Jugador (piel, ojos, pelo, equipación) y estadio (césped, asientos, público, vallas,
-                             focos, cubiertas, edificios, red, banderines, cielo)
+shaders/                     Jugador (piel, ojos, pelo, equipación), estadio (césped, asientos, público, banderas
+                             de la grada, vallas, focos, cubiertas, edificios, red, banderines, cielo), oro del
+                             trofeo y chispas
 assets/characters/           Futbolista (GLB)
 assets/kits/                 Números y letras de los dorsales
 assets/stadium/              Anuncios de las vallas
-tools/                       Generadores del modelo, la cabeza, los caracteres y los anuncios
-data/                        Equipos
+assets/flags/                Banderas de las selecciones
+tools/                       Generadores del modelo, la cabeza, los caracteres, los anuncios, las selecciones
+                             y las banderas
+data/                        Equipos y selecciones
 ```
 
 ## Límites actuales
@@ -218,7 +256,8 @@ data/                        Equipos
 ## Derechos y créditos
 - La cabeza base procede de *Human Base Meshes* de Blender Studio, publicada como CC0 1.0 (dominio público).
 - Los números y letras de los dorsales y los anuncios de las vallas se generan con Noto Sans (SIL Open Font License 1.1).
-- Los estadios, los menús, el marcador y los escudos son diseños originales, y los patrocinadores de las vallas son marcas inventadas. No se ha extraído ni usado contenido de otros juegos: las referencias de otros juegos solo se han usado para estudiar el ritmo y el manejo.
+- Los estadios, los menús, el marcador, los escudos, la Copa Legacy y su trofeo son diseños originales, y los patrocinadores de las vallas son marcas inventadas. No se ha extraído ni usado contenido de otros juegos: las referencias de otros juegos solo se han usado para estudiar el ritmo y el manejo.
+- Las banderas son las de los países, dibujadas por `tools/make_flags.py`. Las selecciones de `nations.json` no llevan escudos de federación y sus jugadores tienen nombres inventados.
 - Las plantillas de `rosters.json` usan nombres reales como datos de referencia para un prototipo privado. Los rostros son genéricos y no reproducen a esas personas. Para distribuir el juego hacen falta licencias de nombres, imágenes y equipaciones, o sustituirlas por equipos ficticios (como los de `teams.json`).
 
 ## Exportación

@@ -44,7 +44,7 @@ func _ready() -> void:
 	head.position = Vector2(50, 26)
 	add_child(head)
 	var badge := TeamBadge.new(52.0)
-	badge.set_kit(kit)
+	badge.set_team(team, kit)
 	head.add_child(badge)
 	var titles := UiKit.vbox(0)
 	head.add_child(titles)

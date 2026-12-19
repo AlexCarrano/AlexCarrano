@@ -17,7 +17,7 @@ const MAGNUS := 0.11  # efecto: aceleración lateral por unidad de giro y de vel
 const SPIN_DECAY := 0.6  # el giro lateral se pierde poco a poco en el aire
 const TOUCH_FAR := 0.95  # con el balón más lejos que esto del pie no se puede golpear (se espera al toque)
 
-enum Phase { MENU, PLAY, RESTART, GOAL, HALFTIME, FULLTIME }
+enum Phase { MENU, PLAY, RESTART, GOAL, HALFTIME, FULLTIME, CEREMONY }
 enum Restart { KICKOFF, THROW_IN, GOAL_KICK, CORNER }
 
 var phase: Phase = Phase.MENU
@@ -78,6 +78,10 @@ var options := {"camera": 1, "names": true, "radar": true}
 var team_setup: Array[Dictionary] = [{}, {}]  # {team, formation, slots} de cada lado
 var match_teams: Array[int] = [0, 1]
 var cup: Cup = null
+var ceremony: Ceremony = null  # entrega del trofeo tras la final
+var ceremony_side := 0
+const FINAL_STADIUM := 2  # la final de la copa: Estadio Olímpico Sierra, de noche
+const FINAL_TIME := 2
 var goal_log: Array[Dictionary] = []
 var match_stats := {}
 var penalties: Array = []
@@ -190,12 +194,12 @@ func _process(delta: float) -> void:
 	_update_hud(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause") and phase != Phase.MENU and phase != Phase.FULLTIME and not viewer_active and not autotest:
+	if event.is_action_pressed("pause") and phase not in [Phase.MENU, Phase.FULLTIME, Phase.CEREMONY] and not viewer_active and not autotest:
 		get_viewport().set_input_as_handled()
 		_open_pause()
 
 func _physics_process(delta: float) -> void:
-	if phase == Phase.MENU or phase == Phase.FULLTIME:
+	if phase == Phase.MENU or phase == Phase.FULLTIME or phase == Phase.CEREMONY:
 		return
 	for p in _all_players():
 		p.tick(delta)
@@ -322,6 +326,7 @@ func _show_message(text: String, seconds := 2.0) -> void:
 
 func _start_match(home_index: int, away_index: int) -> void:
 	get_tree().paused = false
+	_stop_ceremony()
 	match_teams = [home_index, away_index]
 	team_info[0] = all_teams[home_index]
 	team_info[1] = all_teams[away_index]
@@ -342,7 +347,7 @@ func _start_match(home_index: int, away_index: int) -> void:
 	match_stats = {"poss": [0.0, 0.0], "shots": [0, 0], "on_target": [0, 0], "corners": [0, 0]}
 	_close_screen()
 	match_hud.visible = true
-	match_hud.set_teams([kits[0]["field"], kits[1]["field"]], [team_info[0]["short"], team_info[1]["short"]])
+	match_hud.set_teams([kits[0]["field"], kits[1]["field"]], [team_info[0]["short"], team_info[1]["short"]], [team_info[0], team_info[1]])
 	match_hud.show_names = bool(options["names"])
 	match_hud.radar.visible = bool(options["radar"])
 	cam_focus = Vector3.ZERO
@@ -351,7 +356,10 @@ func _start_match(home_index: int, away_index: int) -> void:
 	stadium.calm()
 	intro_time = INTRO_LEN
 	phase_timer += INTRO_LEN
-	_show_message("%s\n%s - %s" % [stadium.title(), str(team_info[0]["name"]), str(team_info[1]["name"])], INTRO_LEN - 0.4)
+	var intro_title := stadium.title()
+	if cup != null:
+		intro_title = "%s · %s" % [Cup.TITLE, cup.round_title()]
+	_show_message("%s\n%s - %s" % [intro_title, str(team_info[0]["name"]), str(team_info[1]["name"])], INTRO_LEN - 0.4)
 
 func _make_kits() -> void:
 	var home_kit := team_kit(team_info[0], 0)
@@ -1598,12 +1606,15 @@ func _dress_crowd() -> void:
 		var field: Dictionary = kits[side]["field"]
 		colors.append([field["primary"], field["secondary"]])
 	stadium.setup_crowd(colors[0], colors[1])
+	stadium.setup_flags(FlagArt.texture_for(team_info[0]), FlagArt.texture_for(team_info[1]))
 
 func _update_ambience(delta: float) -> void:
 	var owner_side := ball_owner.team if ball_owner != null else -1
 	var bx := ball.global_position.x if ball != null and phase != Phase.MENU else 0.0
 	stadium.update(delta, bx, owner_side)
-	if phase != Phase.MENU and not team_info[0].is_empty():
+	if phase == Phase.CEREMONY:
+		stadium.set_scoreboard("¡CAMPEONES!\n%s" % str(team_info[ceremony_side]["name"]).to_upper())
+	elif phase != Phase.MENU and not team_info[0].is_empty():
 		stadium.set_scoreboard("%s  %d - %d  %s\n%s" % [str(team_info[0]["short"]), score[0], score[1], str(team_info[1]["short"]), _format_clock()])
 	else:
 		stadium.set_scoreboard("FOOTBALL LEGACY 3D")
@@ -1642,6 +1653,9 @@ func camera_kind() -> int:
 func _place_camera(delta: float) -> void:
 	if viewer_active:
 		_place_viewer_camera(delta)
+		return
+	if phase == Phase.CEREMONY and is_instance_valid(ceremony):
+		ceremony.place_camera(camera, delta)
 		return
 	var kind := camera_kind()
 	camera.fov = move_toward(camera.fov, float(CameraRig.FOV[kind]), delta * 20.0)
@@ -1744,6 +1758,7 @@ func _kit_for_team(team_index: int) -> Dictionary:
 
 func _show_menu() -> void:
 	_close_pause()
+	_stop_ceremony()
 	phase = Phase.MENU
 	intro_time = 0.0
 	_clear_squads()
@@ -1785,7 +1800,7 @@ func _on_setup_confirmed(chosen_settings: Dictionary, for_cup: bool) -> void:
 	half_seconds = HALF_LENGTH_OPTIONS[int(settings["length"])]
 	if for_cup:
 		cup = Cup.create(all_teams, int(settings["home"]))
-		_show_cup()
+		_show_cup(true)
 	else:
 		cup = null
 		_show_lineup(int(settings["home"]), int(settings["away"]))
@@ -1811,17 +1826,29 @@ func _on_lineup_back() -> void:
 	else:
 		_show_setup(false)
 
-func _show_cup() -> void:
+# Grupos y cuadro de la copa (con draw_anim, presentando el sorteo).
+func _show_cup(draw_anim := false) -> void:
 	var view := CupScreen.new()
-	view.setup(cup, _kit_for_team)
+	view.setup(cup, _kit_for_team, draw_anim)
 	view.play.connect(_on_cup_play)
 	view.leave.connect(_on_cup_leave)
 	_set_screen(view)
 
+# Presentación del partido de la copa que toca y, tras ella, la alineación. La final se juega
+# siempre en el Estadio Olímpico Sierra, de noche; el resto, en el estadio y a la hora elegidos.
 func _on_cup_play() -> void:
 	var next := cup.next_user_match()
-	if next.size() == 2:
-		_show_lineup(int(next[0]), int(next[1]))
+	if next.size() != 2:
+		return
+	var want_stadium := FINAL_STADIUM if cup.is_final() else int(settings["stadium"])
+	var want_time := FINAL_TIME if cup.is_final() else int(settings["time"])
+	if want_stadium != stadium_index or want_time != time_index:
+		_apply_stadium(want_stadium, want_time)
+	var card := PhaseCard.new()
+	card.setup(cup, int(next[0]), int(next[1]), _kit_for_team, stadium.title())
+	card.done.connect(_show_lineup.bind(int(next[0]), int(next[1])))
+	card.back.connect(_show_cup)
+	_set_screen(card)
 
 func _on_cup_leave() -> void:
 	cup = null
@@ -1923,16 +1950,20 @@ func _show_fulltime() -> void:
 	match_hud.visible = false
 	var result := ResultScreen.new()
 	if cup != null:
-		if score[0] == score[1]:
+		# En la fase de grupos vale el empate; en las eliminatorias se decide en los penaltis.
+		var round_name := cup.round_title()
+		var was_final := cup.is_final()
+		if score[0] == score[1] and cup.is_knockout():
 			penalties = cup.shootout(match_teams[0], match_teams[1])
-		result.title = "Copa · %s" % cup.round_name()
+		result.title = "%s · %s" % [Cup.TITLE, round_name]
 		cup.record_user_match(match_teams[0], match_teams[1], score, penalties)
-		result.buttons = [["Continuar", "cup"]]
+		result.buttons = [["Entrega del trofeo", "ceremony"]] if was_final else [["Continuar", "cup"]]
 	else:
 		result.title = "Partido amistoso · Final"
 		result.buttons = [["Menú principal", "menu"], ["Revancha", "again"]]
 	result.names = [str(team_info[0]["name"]), str(team_info[1]["name"])]
 	result.kits = [kits[0]["field"], kits[1]["field"]]
+	result.teams = [team_info[0], team_info[1]]
 	result.score = score.duplicate()
 	result.pens = penalties
 	result.goals = goal_log.duplicate()
@@ -1955,10 +1986,57 @@ func _on_result_chosen(key: String) -> void:
 	match key:
 		"cup":
 			_show_cup()
+		"ceremony":
+			_start_ceremony(0 if cup.champion() == match_teams[0] else 1)
 		"again":
 			_show_lineup(match_teams[0], match_teams[1])
 		_:
 			_show_menu()
+
+# ---------------------------------------------------------------- entrega del trofeo
+
+# Tras la final: los campeones (side) celebran con la copa en el campo y su afición estalla.
+func _start_ceremony(side: int) -> void:
+	_stop_ceremony()
+	_close_pause()
+	phase = Phase.CEREMONY
+	ceremony_side = side
+	match_hud.visible = false
+	_release_ball()
+	ball.visible = false
+	ball.freeze = true
+	var field: Dictionary = kits[side]["field"]
+	var palette: Array[Color] = []
+	palette.append(field["primary"])
+	palette.append(field["secondary"])
+	ceremony = Ceremony.new()
+	ceremony.setup(squad(side).duplicate(), squad(1 - side).duplicate(), palette, stadium.time_of_day)
+	add_child(ceremony)
+	stadium.celebrate(side)
+	var banner := ChampionBanner.new()
+	var user_team: Dictionary = team_info[human_team] if human_team >= 0 else {}
+	banner.setup(team_info[side], field, side == human_team, user_team)
+	banner.skip.connect(ceremony.skip_to_lift)
+	banner.continue_pressed.connect(_on_ceremony_continue)
+	ceremony.lifted.connect(banner.reveal)
+	_set_screen(banner)
+
+# La fiesta sigue detrás del cuadro final de la copa.
+func _on_ceremony_continue() -> void:
+	if cup != null:
+		_show_cup()
+	else:
+		_show_menu()
+
+func _stop_ceremony() -> void:
+	if is_instance_valid(ceremony):
+		ceremony.release()
+		ceremony.queue_free()
+		stadium.calm()
+	ceremony = null
+	if ball != null and ball.freeze:
+		ball.freeze = false
+		ball.visible = true
 
 # ---------------------------------------------------------------- visor de plantillas
 
@@ -2086,9 +2164,11 @@ func _build_viewer_ui() -> void:
 
 # ---------------------------------------------------------------- prueba automática
 
-# --uishot=NOMBRE : captura una pantalla de menú (menu, amistoso, copa, alineacion, opciones,
-# cuadro, resultado, pausa) para revisarla sin jugar.
+# --uishot=NOMBRE : captura una pantalla para revisarla sin jugar: menu, amistoso, copa,
+# alineacion, opciones, resultado, pausa; de la copa, sorteo, grupos, cuadro, campeon, fase,
+# fase_final y ceremonia (esta, con --at=segundos desde que empieza la entrega).
 func _ui_shot(which: String) -> void:
+	var wait := 1.2
 	match which:
 		"menu":
 			_show_menu()
@@ -2100,10 +2180,41 @@ func _ui_shot(which: String) -> void:
 			_show_lineup(0, 1)
 		"opciones":
 			_show_options()
-		"cuadro":
+		"sorteo":
 			cup = Cup.create(all_teams, 0, 7)
-			cup.record_user_match(cup.semis[0][0], cup.semis[0][1], [2, 2] as Array[int], [4, 3])
+			_show_cup(true)
+			wait = 2.4
+		"grupos":
+			cup = _test_cup(2)
 			_show_cup()
+		"cuadro":
+			cup = _test_cup(4)
+			_show_cup()
+		"campeon":
+			cup = _test_cup(99)
+			_show_cup()
+		"fase":
+			cup = _test_cup(1)
+			_on_cup_play()
+			wait = 2.6
+		"fase_final":
+			cup = _test_cup(5)
+			_on_cup_play()
+			wait = 2.6
+		"ceremonia":
+			human_team = 0
+			_start_match(0, 1)
+			intro_time = 0.0
+			match_hud.show_message("", 0.0)
+			score = [2, 1]
+			await get_tree().create_timer(0.6).timeout
+			phase = Phase.FULLTIME
+			_stop_all_players()
+			_start_ceremony(0)
+			wait = 7.0
+			for a in OS.get_cmdline_user_args():
+				if a.begins_with("--at="):
+					wait = float(a.substr(5))
 		"resultado", "pausa", "partido":
 			human_team = 0
 			_start_match(0, 1)
@@ -2122,10 +2233,20 @@ func _ui_shot(which: String) -> void:
 				_show_fulltime()
 			elif which == "pausa":
 				_open_pause()
-	await get_tree().create_timer(1.2).timeout
+	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shot_path)
 	get_tree().quit()
+
+# Copa de prueba (siempre el mismo sorteo) en la que el jugador gana sus primeros partidos.
+func _test_cup(wins: int) -> Cup:
+	var c := Cup.create(all_teams, 0, 7)
+	for i in wins:
+		var next := c.next_user_match()
+		if next.is_empty():
+			break
+		c.record_user_match(int(next[0]), int(next[1]), [2 + i % 2, i % 3] as Array[int], [])
+	return c
 
 func _save_shot() -> void:
 	await RenderingServer.frame_post_draw
@@ -2160,13 +2281,22 @@ func _start_autotest(with_human: bool) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--teams="):
 			var parts := a.substr(8).split(",")
-			var last := all_teams.size() - 1
-			home_index = clampi(int(parts[0]), 0, last)
-			away_index = clampi(int(parts[1]), 0, last) if parts.size() > 1 else (home_index + 1) % all_teams.size()
+			home_index = team_index_from_arg(parts[0], 0)
+			away_index = team_index_from_arg(parts[1], 1) if parts.size() > 1 else (home_index + 1) % all_teams.size()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--half="):
 			half_seconds = clampf(float(a.substr(7)), 10.0, 600.0)
 	_start_match(home_index, away_index)
+
+# Equipo de la línea de comandos: por índice (0, 1...) o por abreviatura (ARG, BRA, ROJ...).
+func team_index_from_arg(text: String, fallback: int) -> int:
+	if text.is_valid_int():
+		return clampi(int(text), 0, all_teams.size() - 1)
+	for i in all_teams.size():
+		if str(all_teams[i]["short"]).to_upper() == text.strip_edges().to_upper():
+			return i
+	push_warning("Equipo desconocido: %s" % text)
+	return fallback
 
 func _autotest_tick(delta: float) -> void:
 	autotest_log_timer += delta

@@ -31,7 +31,7 @@ const STRIDE_FACTOR := 0.85  # < 1: zancada algo más corta y cadencia más viva
 # reproduce acelerada para que el golpeo coincida casi con la salida del balón.
 const CONTACT := {"kick_shot": 7.0 / 30.0, "kick_pass": 6.0 / 30.0, "header": 11.0 / 30.0, "throw_in": 13.0 / 30.0}
 const PATTERNS := {"plain": 0, "liso": 0, "vertical_stripes": 1, "rayas": 1, "hoops": 2, "aros": 2, "halves": 3, "mitades": 3,
-	"sash": 4, "banda": 4, "pinstripes": 5, "rayas_finas": 5}
+	"sash": 4, "banda": 4, "pinstripes": 5, "rayas_finas": 5, "checks": 6, "cuadros": 6}
 const NO_SHADOW := ["Ojos", "Cejas"]
 
 static var _materials := {}
@@ -417,6 +417,14 @@ func set_hold(anim_name: String) -> void:
 
 func celebrate() -> void:
 	set_hold(look.celebration if look != null else "celebrate")
+
+# Pose mantenida que se está viendo ahora y cuánto (0-1): al cambiar de una a otra, la
+# anterior se desvanece del todo antes de que entre la nueva.
+func hold_shown() -> String:
+	return str(_hold_node.animation) if _built and _hold_amount > 0.0 else ""
+
+func hold_weight() -> float:
+	return _hold_amount
 
 func set_alert(on: bool) -> void:
 	_alert_target = 1.0 if on else 0.0

@@ -8,6 +8,7 @@ signal chosen(key: String)
 var title := "Final del partido"
 var names: Array = ["", ""]
 var kits: Array = [{}, {}]
+var teams: Array = []      # equipos (para la bandera de las selecciones)
 var score: Array[int] = [0, 0]
 var pens: Array = []
 var goals: Array = []      # {side, name, minute, own_goal}
@@ -39,7 +40,10 @@ func _ready() -> void:
 		var team_box := UiKit.vbox(6)
 		team_box.custom_minimum_size = Vector2(250, 0)
 		var badge := TeamBadge.new(70.0)
-		badge.set_kit(kits[side])
+		if teams.size() == 2:
+			badge.set_team(teams[side], kits[side])
+		else:
+			badge.set_kit(kits[side])
 		badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		team_box.add_child(badge)
 		var n := UiKit.label(str(names[side]), 22, UiKit.TEXT)

@@ -8,7 +8,7 @@ signal chosen(mode: String)
 
 const MODES := [
 	["amistoso", "Partido amistoso", "Un partido suelto contra la CPU. Eliges los dos equipos, el estadio, la hora y la duración, y antes de empezar ajustas la alineación."],
-	["copa", "Copa", "Torneo por eliminatorias con los cuatro equipos: semifinal y final. Si hay empate se decide en los penaltis. El otro cruce se juega a la vez."],
+	["copa", "Copa Legacy", "Dieciséis selecciones en cuatro grupos; los dos primeros pasan a cuartos, luego semifinales y la final, de noche en el Estadio Olímpico Sierra. En las eliminatorias, si hay empate, penaltis. El campeón levanta la copa."],
 	["plantillas", "Plantillas", "Recorre los equipos jugador a jugador, con la cámara alrededor de cada futbolista."],
 	["opciones", "Opciones", "Tipo de cámara, nombres sobre los jugadores, radar y los controles de teclado y mando."],
 	["liga", "Liga (próximamente)", ""],

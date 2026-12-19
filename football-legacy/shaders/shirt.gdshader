@@ -16,7 +16,7 @@ uniform vec3 number_color : source_color = vec3(1.0);
 uniform vec3 outline_color : source_color = vec3(0.0);
 uniform float outline_amount : hint_range(0.0, 1.0) = 1.0;
 uniform vec3 badge_color : source_color = vec3(1.0);
-uniform int pattern = 0;  // 0 liso, 1 rayas, 2 aros, 3 mitades, 4 banda diagonal, 5 rayas finas
+uniform int pattern = 0;  // 0 liso, 1 rayas, 2 aros, 3 mitades, 4 banda diagonal, 5 rayas finas, 6 cuadros
 uniform float stripe_count = 6.0;
 uniform float hoop_height = 0.13;
 uniform float show_badge = 1.0;
@@ -78,6 +78,11 @@ void fragment() {
 		alt = smoothstep(0.07 + w, 0.07 - w, abs(d));
 	} else if (pattern == 5) {
 		alt = 1.0 - band((u - 0.25) * stripe_count * 3.0, 0.44);
+	} else if (pattern == 6) {
+		// Cuadros: dos juegos de franjas cruzados (o exclusivo). Cuadrados de unos 9,5 cm.
+		float a = band((u - 0.25) * stripe_count, 0.25);
+		float b = band((h - 1.2) / 0.19, 0.25);
+		alt = a + b - 2.0 * a * b;
 	}
 	vec3 col = mix(primary, secondary, alt);
 	col = mix(col, sleeve_color, sleeve * (1.0 - sleeve_follows_pattern));

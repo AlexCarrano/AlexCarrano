@@ -13,10 +13,13 @@ const CROWD_SHADER := preload("res://shaders/crowd.gdshader")
 const LED_SHADER := preload("res://shaders/led_board.gdshader")
 const LAMP_SHADER := preload("res://shaders/lamp.gdshader")
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
+const CROWD_FLAG_SHADER := preload("res://shaders/crowd_flag.gdshader")
 const BUILDING_SHADER := preload("res://shaders/building.gdshader")
 const ROOF_SHADER := preload("res://shaders/roof.gdshader")
 const ADS_PATH := "res://assets/stadium/ads.png"
 const FIGURE := Vector2(0.62, 1.7)
+const FLAG_SIZE := Vector2(2.0, 1.33)
+const FLAGS_PER_SIDE := [36, 24]  # banderas de la afición local y de la visitante
 const STRIDE := 20  # floats por espectador en el búfer del MultiMesh: 12 transformación, 4 color, 4 datos
 const NEUTRAL_CLOTHES := [
 	Color(0.10, 0.11, 0.16), Color(0.05, 0.05, 0.06), Color(0.30, 0.31, 0.33), Color(0.84, 0.84, 0.82),
@@ -44,6 +47,7 @@ var goal_timer := 0.0
 var scoreboard := ""
 var key_light: DirectionalLight3D
 var lamps_on := 0.0
+var flag_mats: Array[ShaderMaterial] = []  # banderas de la grada: local, visitante
 
 static func create(preset_index: int, time_index: int) -> Stadium:
 	var s := Stadium.new()
@@ -455,6 +459,63 @@ func setup_crowd(home_colors: Array, away_colors: Array) -> void:
 			buf[b + 17] = float(entry["team"])
 		(entry["mm"] as MultiMesh).buffer = buf
 
+# Banderas que agita la afición: unas cuantas por zona, sobre espectadores de cada hinchada.
+# Llevan la bandera del país o, si es un club, su estandarte (FlagArt).
+func setup_flags(home_tex: Texture2D, away_tex: Texture2D) -> void:
+	if flag_mats.is_empty():
+		_build_flags()
+	flag_mats[0].set_shader_parameter("flag_tex", home_tex)
+	flag_mats[1].set_shader_parameter("flag_tex", away_tex)
+
+func _build_flags() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 4242 + preset
+	var total := [0, 0]
+	for entry in crowd_sets:
+		var zone: PackedByteArray = entry["zone"]
+		for i in zone.size():
+			total[int(zone[i])] += 1
+	var picks: Array = [[], []]
+	for entry in crowd_sets:
+		var buf: PackedFloat32Array = entry["buf"]
+		var zone: PackedByteArray = entry["zone"]
+		for i in zone.size():
+			var side := int(zone[i])
+			if r.randf() * float(total[side]) > float(FLAGS_PER_SIDE[side]):
+				continue
+			var b := i * STRIDE
+			var o := Vector3(buf[b + 3], buf[b + 7], buf[b + 11])
+			var inward := Vector3(buf[b + 2], 0.0, buf[b + 10]).normalized()
+			var right := Vector3.UP.cross(inward).normalized()
+			var lean := r.randf_range(-0.12, 0.12)
+			var basis := Basis(right * FLAG_SIZE.x, (Vector3.UP + right * lean).normalized() * FLAG_SIZE.y, inward)
+			var pos := o + Vector3.UP * (FIGURE.y + FLAG_SIZE.y * 0.5 + 0.15) + right * (FLAG_SIZE.x * 0.5 - 0.25)
+			(picks[side] as Array).append(Transform3D(basis, pos))
+	for side in 2:
+		var list: Array = picks[side]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE
+		q.subdivide_width = 10
+		q.subdivide_depth = 3
+		mm.mesh = q
+		mm.instance_count = list.size()
+		for k in list.size():
+			mm.set_instance_transform(k, list[k])
+			mm.set_instance_custom_data(k, Color(r.randf(), r.randf(), 1.0 if r.randf() < 0.6 else 0.0, float(side)))
+		var mat := ShaderMaterial.new()
+		mat.shader = CROWD_FLAG_SHADER
+		mat.set_shader_parameter("night", 1.0 if time_of_day == 2 else 0.0)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "CrowdFlags%d" % side
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		flag_mats.append(mat)
+
 # ---------------------------------------------------------------- vallas, banquillos, pantallas
 
 func _boards() -> void:
@@ -753,6 +814,8 @@ func update(delta: float, ball_x: float, owner_side: int) -> void:
 		excite[side] = lerpf(excite[side], target, 1.0 - exp(-delta * rate))
 	crowd_mat.set_shader_parameter("excite_home", excite[0])
 	crowd_mat.set_shader_parameter("excite_away", excite[1])
+	for side in flag_mats.size():
+		flag_mats[side].set_shader_parameter("excite", excite[side])
 	if goal_timer > 0.0:
 		goal_timer -= delta
 		if goal_timer <= 0.0:
@@ -769,6 +832,12 @@ func on_goal(side: int) -> void:
 	goal_timer = 6.0
 	board_mat.set_shader_parameter("goal_mode", 1.0)
 	ribbon_mat.set_shader_parameter("goal_mode", 1.0)
+
+# Fiesta del campeón (entrega del trofeo): su afición, a tope y sin parar; la otra, callada.
+func celebrate(side: int) -> void:
+	calm()
+	burst[side] = 1.0
+	hold[side] = 1.0e6
 
 func calm() -> void:
 	for side in 2:

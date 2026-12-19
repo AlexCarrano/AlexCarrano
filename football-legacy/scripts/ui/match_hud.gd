@@ -123,9 +123,12 @@ func _bar(color: Color, w: float, h: float) -> ProgressBar:
 	bar.add_theme_stylebox_override("fill", UiKit.box(color, 0.0, 2))
 	return bar
 
-func set_teams(kits: Array, shorts: Array) -> void:
+func set_teams(kits: Array, shorts: Array, teams: Array = []) -> void:
 	for side in 2:
-		_badges[side].set_kit(kits[side])
+		if teams.size() == 2:
+			_badges[side].set_team(teams[side], kits[side])
+		else:
+			_badges[side].set_kit(kits[side])
 		_shorts[side].text = str(shorts[side])
 
 func show_message(text: String, seconds: float) -> void:

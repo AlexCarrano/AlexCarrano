@@ -34,7 +34,7 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 
-	var title := UiKit.label("Copa · Elige tu equipo" if cup else "Partido amistoso", 34, UiKit.TEXT, 5)
+	var title := UiKit.label("%s · Elige tu equipo" % Cup.TITLE if cup else "Partido amistoso", 34, UiKit.TEXT, 5)
 	title.position = Vector2(60, 34)
 	add_child(title)
 
@@ -72,6 +72,10 @@ func _ready() -> void:
 	rows.append(UiKit.option_row("Cámara", CameraRig.NAMES, int(settings["camera"]), func(i: int) -> void: settings["camera"] = i, label_w))
 	for r in rows:
 		grid.add_child(r)
+	if cup:
+		var note := UiKit.label("Dieciséis equipos: cuatro grupos, cuartos, semifinales y final.\nLa final se juega en el Estadio Olímpico Sierra, de noche.", 15, UiKit.DIM)
+		col.add_child(UiKit.spacer(0, 4))
+		col.add_child(note)
 
 	var buttons := UiKit.hbox(14)
 	buttons.position = Vector2(820, 640)
@@ -150,7 +154,7 @@ func _team_card(parent: Control, caption: String, key: String) -> Dictionary:
 
 func _refresh(entry: Dictionary) -> void:
 	var team: Dictionary = teams[int(settings[str(entry["key"])])]
-	(entry["badge"] as TeamBadge).set_kit(kit_for.call(int(settings[str(entry["key"])])))
+	(entry["badge"] as TeamBadge).set_team(team, kit_for.call(int(settings[str(entry["key"])])))
 	(entry["name"] as Label).text = str(team["name"])
 	var players: Array = team["players"]
 	var sums: Array[float] = [0.0, 0.0, 0.0]
