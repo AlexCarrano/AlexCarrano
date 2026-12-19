@@ -14,6 +14,7 @@ var passing := 70
 var dribbling := 70
 var defending := 50
 var physical := 70
+var look := {}  # aspecto opcional (ver PlayerLook)
 
 # Ajustes por posición: [pace, shooting, passing, dribbling, defending, physical]
 const PROFILES := {
@@ -45,6 +46,8 @@ static func from_dictionary(data: Dictionary) -> PlayerData:
 	player.dribbling = _stat(data, "dribbling", player.rating, profile[3])
 	player.defending = _stat(data, "defending", player.rating, profile[4])
 	player.physical = _stat(data, "physical", player.rating, profile[5])
+	if data.get("look") is Dictionary:
+		player.look = data["look"]
 	return player
 
 static func _stat(data: Dictionary, key: String, rating: int, offset: int) -> int:

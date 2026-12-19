@@ -3,8 +3,6 @@ class_name Footballer
 
 # Un futbolista en el campo: datos, equipo, estado y movimiento con inercia.
 
-const SKIN_TONES := [Color(0.93, 0.76, 0.62), Color(0.80, 0.60, 0.45), Color(0.66, 0.47, 0.33), Color(0.45, 0.30, 0.20), Color(0.30, 0.20, 0.14)]
-const HAIR_COLORS := [Color(0.08, 0.06, 0.05), Color(0.22, 0.14, 0.08), Color(0.42, 0.28, 0.14), Color(0.72, 0.58, 0.32), Color(0.05, 0.05, 0.05)]
 const BOUNDS_X := 52.5 + 3.0
 const BOUNDS_Z := 34.0 + 3.0
 
@@ -13,13 +11,16 @@ var team := 0
 var group := "CM"
 var base_anchor := Vector3.ZERO  # en el marco del equipo: x = profundidad (negativo = campo propio), z = lateral (positivo = derecha)
 var visual: PlayerVisual
+var look: PlayerLook
 var kick_cooldown := 0.0
 var stun_timer := 0.0
 var tackle_timer := 0.0
 var tackle_resolved := false
 var decision_timer := 0.0
 
-func setup(p_data: PlayerData, p_team: int, shirt: Color, shorts: Color, socks: Color) -> void:
+# `kit`: diccionario de equipación ya resuelto para este jugador (de campo o portero),
+# ver _make_kits() en main.gd.
+func setup(p_data: PlayerData, p_team: int, kit: Dictionary) -> void:
 	data = p_data
 	team = p_team
 	group = group_for(p_data.position)
@@ -28,10 +29,10 @@ func setup(p_data: PlayerData, p_team: int, shirt: Color, shorts: Color, socks: 
 	collision_mask = 2
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 
-	var tone_index := posmod(hash(data.player_name), SKIN_TONES.size())
-	var hair_index := posmod(hash(data.player_name + "h"), HAIR_COLORS.size())
+	look = PlayerLook.generate(data.player_name, data.position, data.look)
 	visual = PlayerVisual.new()
-	visual.setup(shirt, shorts, socks, SKIN_TONES[tone_index], HAIR_COLORS[hair_index])
+	visual.name = "Visual"
+	visual.configure(kit, look, data.number, data.player_name, is_goalkeeper())
 	add_child(visual)
 
 	var collider := CollisionShape3D.new()

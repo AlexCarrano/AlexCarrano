@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://86epjyifaequ"
+path="res://.godot/imported/letters.png-1e6206fd665d62782c6481036d1f4e9d.image"
+
+[deps]
+
+source_file="res://assets/kits/letters.png"
+dest_files=["res://.godot/imported/letters.png-1e6206fd665d62782c6481036d1f4e9d.image"]
+
+[params]
+

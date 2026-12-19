@@ -26,6 +26,12 @@ var away: Array[Footballer] = []
 var ball: RigidBody3D
 var ball_owner: Footballer = null
 var last_kicker: Footballer = null
+var gk_hands: Footballer = null  # portero que sujeta el balón con las manos
+var goal_scorer: Footballer = null
+var celebrating := {}  # Footballer -> animación de celebración
+var close_target: Footballer = null  # protagonista del primer plano
+var close_blend := 0.0
+var fx_rng := RandomNumberGenerator.new()  # azar solo visual: no altera el del partido
 var taker_locked := false
 var last_touch_team := 0
 var selected: Footballer = null
@@ -39,6 +45,7 @@ var kickoff_team := 0
 var difficulty := 1
 var charge := 0.0
 var launch_grace := 0.0  # tras un golpeo, nadie puede controlar el balón durante un instante
+var throw_grace := 0.0  # el saque de banda sale desde detrás de la línea: no es fuera hasta que entra
 var charge_action := ""
 var rng := RandomNumberGenerator.new()
 var autotest := false
@@ -77,9 +84,29 @@ func _ready() -> void:
 	camera.current = true
 	_build_hud()
 	_place_camera(1.0)
+	var viewer_spec := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shot="):
 			shot_path = arg.substr(7)
+		elif arg.begins_with("--viewer="):
+			viewer_spec = arg.substr(9)
+		elif arg == "--goalshot":
+			goal_shot = true
+	if viewer_spec != "":
+		# --viewer=equipo,jugador,ángulo,distancia : captura del visor de plantillas.
+		var parts := viewer_spec.split(",")
+		_open_viewer(int(parts[0]))
+		viewer_index = clampi(int(parts[1]) if parts.size() > 1 else 0, 0, viewer_players.size() - 1)
+		viewer_angle = deg_to_rad(float(parts[2])) if parts.size() > 2 else 0.0
+		viewer_dist = float(parts[3]) if parts.size() > 3 else viewer_dist
+		viewer_spin = false
+		_update_viewer_label()
+		viewer_cam_pos = _viewer_camera_spot()
+		await get_tree().create_timer(1.5).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(shot_path)
+		get_tree().quit()
+		return
 	if "--menushot" in OS.get_cmdline_user_args():
 		_show_menu()
 		await get_tree().create_timer(1.0).timeout
@@ -92,10 +119,19 @@ func _ready() -> void:
 	else:
 		_show_menu()
 
+# Con --headless, el renderer «dummy» de Godot 4.3 escribe «Parameter "m" is null» por cada
+# malla que se libera al cerrar mientras su MeshInstance3D conserva material_override. Se
+# quitan antes para que la salida del autotest muestre solo errores reales.
+func _exit_tree() -> void:
+	for g in find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).material_override = null
+
 # ---------------------------------------------------------------- bucles
 
 func _process(delta: float) -> void:
 	_place_camera(delta)
+	if viewer_active:
+		_viewer_input()
 	if phase == Phase.MENU:
 		return
 	_update_hud(delta)
@@ -108,6 +144,7 @@ func _physics_process(delta: float) -> void:
 	for p in _all_players():
 		p.tick(delta)
 	launch_grace = maxf(0.0, launch_grace - delta)
+	throw_grace = maxf(0.0, throw_grace - delta)
 	match phase:
 		Phase.PLAY:
 			clock += delta
@@ -133,7 +170,7 @@ func _physics_process(delta: float) -> void:
 		Phase.GOAL, Phase.HALFTIME:
 			phase_timer -= delta
 			for p in _all_players():
-				p.steer(Vector3.ZERO, 10.0, delta)
+				_celebration_move(p, delta)
 			if phase_timer <= 0.0:
 				if phase == Phase.HALFTIME:
 					half = 2
@@ -142,6 +179,7 @@ func _physics_process(delta: float) -> void:
 				else:
 					_setup_kickoff(kickoff_team)
 	_ball_rolling_resistance(delta)
+	_update_visuals()
 	if autotest:
 		_autotest_tick(delta)
 
@@ -239,16 +277,84 @@ func _start_match(home_index: int, away_index: int) -> void:
 	_setup_kickoff(0)
 
 func _make_kits() -> void:
-	var home_shirt: Color = team_info[0]["primary"]
-	var away_shirt: Color = team_info[1]["primary"]
-	var away_shorts: Color = team_info[1]["shorts"]
-	if _color_distance(home_shirt, away_shirt) < 0.35:
-		away_shirt = team_info[1]["secondary"]
-		away_shorts = team_info[1]["primary"]
-		if _color_distance(home_shirt, away_shirt) < 0.35:
-			away_shirt = Color(0.9, 0.9, 0.9) if home_shirt.get_luminance() < 0.5 else Color(0.12, 0.12, 0.14)
-	kits[0] = {"shirt": home_shirt, "shorts": team_info[0]["shorts"], "socks": home_shirt, "gk": Color(0.2, 0.75, 0.3)}
-	kits[1] = {"shirt": away_shirt, "shorts": away_shorts, "socks": away_shirt, "gk": Color(0.95, 0.55, 0.1)}
+	var home_kit := team_kit(team_info[0], 0)
+	var away_kit := team_kit(team_info[1], 0)
+	if _color_distance(home_kit["primary"], away_kit["primary"]) < 0.35:
+		away_kit = team_kit(team_info[1], 1)
+		if _color_distance(home_kit["primary"], away_kit["primary"]) < 0.35:
+			var home_light := (home_kit["primary"] as Color).get_luminance() >= 0.5
+			away_kit = team_kit(team_info[1], 2, Color(0.12, 0.12, 0.14) if home_light else Color(0.92, 0.92, 0.92))
+	kits[0] = {"shirt": home_kit["primary"], "field": home_kit, "keeper": keeper_kit(Color(0.2, 0.75, 0.3))}
+	kits[1] = {"shirt": away_kit["primary"], "field": away_kit, "keeper": keeper_kit(Color(0.95, 0.55, 0.1))}
+
+# Equipación de campo. variant 0 = titular (con el dibujo del JSON), 1 = alternativa con el
+# color secundario, 2 = lisa de emergencia en `forced` si aún hay choque de colores.
+func team_kit(team: Dictionary, variant := 0, forced := Color.WHITE) -> Dictionary:
+	var spec: Dictionary = team.get("kit", {})
+	var primary: Color = team["primary"]
+	var secondary: Color = _spec_color(spec, "stripe_color", team["secondary"])
+	var shorts: Color = _spec_color(spec, "shorts_color", team["shorts"])
+	var socks: Color = _spec_color(spec, "socks_color", primary)
+	var pattern := str(spec.get("pattern", "plain"))
+	if variant == 1:
+		var p0 := primary
+		primary = team["secondary"]
+		secondary = p0
+		shorts = primary if p0.get_luminance() > 0.5 else p0
+		socks = primary
+		pattern = "plain"
+	elif variant == 2:
+		primary = forced
+		secondary = Color(0.12, 0.12, 0.14) if forced.get_luminance() > 0.5 else Color(0.92, 0.92, 0.92)
+		shorts = forced
+		socks = forced
+		pattern = "plain"
+	var back_lum := secondary.get_luminance() if pattern != "plain" else primary.get_luminance()
+	var light := (primary.get_luminance() + back_lum) * 0.5 > 0.5
+	var ink := Color(0.06, 0.08, 0.16) if light else Color(0.97, 0.97, 0.97)
+	var contrast := Color(0.08, 0.08, 0.1) if primary.get_luminance() > 0.5 else Color.WHITE
+	var trim := secondary if _color_distance(primary, secondary) > 0.3 else contrast
+	var shorts_ink := secondary if _color_distance(shorts, secondary) > 0.3 else primary
+	if _color_distance(shorts, shorts_ink) < 0.3:
+		shorts_ink = Color.WHITE if shorts.get_luminance() < 0.5 else Color(0.08, 0.08, 0.1)
+	var socks_ink := trim if _color_distance(socks, trim) > 0.3 else (Color.WHITE if socks.get_luminance() < 0.5 else primary)
+	var outline := Color.WHITE if ink.get_luminance() < 0.5 else Color(0.05, 0.05, 0.08)
+	if pattern == "plain" and _color_distance(ink, secondary) > 0.3 and _color_distance(primary, secondary) > 0.3:
+		outline = secondary
+	return {
+		"pattern": pattern,
+		"primary": primary,
+		"secondary": secondary,
+		"stripes": int(spec.get("stripes", 6)),
+		"sleeve": _spec_color(spec, "sleeve_color", primary),
+		"trim": _spec_color(spec, "trim_color", trim),
+		"badge": trim,
+		"number": _spec_color(spec, "number_color", ink),
+		"number_outline": outline,
+		"number_outline_amount": 1.0 if pattern != "plain" else 0.8,
+		"shorts": shorts,
+		"shorts_stripe": shorts_ink,
+		"shorts_hem": shorts_ink,
+		"socks": socks,
+		"socks_stripe": socks_ink,
+		"socks_band": socks_ink,
+	}
+
+func keeper_kit(color: Color) -> Dictionary:
+	var dark := color.darkened(0.45)
+	return {
+		"pattern": "plain", "primary": color, "secondary": dark, "sleeve": color, "trim": dark, "badge": dark,
+		"number": Color(0.06, 0.06, 0.08), "number_outline": Color.WHITE, "number_outline_amount": 0.6,
+		"shorts": Color(0.08, 0.08, 0.1), "shorts_stripe": color, "shorts_hem": color,
+		"socks": color, "socks_stripe": dark, "socks_band": dark,
+		"gloves": Color(0.95, 0.95, 0.95), "gloves_palm": Color(0.12, 0.12, 0.14), "gloves_cuff": color,
+	}
+
+func _spec_color(spec: Dictionary, key: String, fallback: Color) -> Color:
+	var v: Variant = spec.get(key)
+	if v is String and Color.html_is_valid(v):
+		return Color.html(v)
+	return fallback
 
 func _color_distance(a: Color, b: Color) -> float:
 	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length()
@@ -265,9 +371,7 @@ func _build_squad(side: int) -> void:
 		var pd := item as PlayerData
 		var p := Footballer.new()
 		var g := Footballer.group_for(pd.position)
-		var shirt: Color = kit["gk"] if g == "GK" else kit["shirt"]
-		var shorts: Color = Color(0.1, 0.1, 0.1) if g == "GK" else kit["shorts"]
-		p.setup(pd, side, shirt, shorts, shirt)
+		p.setup(pd, side, kit["keeper"] if g == "GK" else kit["field"])
 		var k := int(seen.get(g, 0))
 		seen[g] = k + 1
 		var n := int(counts[g])
@@ -279,6 +383,8 @@ func _build_squad(side: int) -> void:
 
 func _setup_kickoff(team: int) -> void:
 	_release_ball()
+	celebrating.clear()
+	goal_scorer = null
 	for side in 2:
 		for p in squad(side):
 			p.global_position = _to_world(side, p.base_anchor)
@@ -303,6 +409,7 @@ func _setup_kickoff(team: int) -> void:
 func _setup_restart(kind: Restart, team: int, spot: Vector3) -> void:
 	_stat("reanudacion_%d" % kind)
 	_release_ball()
+	throw_grace = 0.0
 	restart_kind = kind
 	var taker: Footballer
 	if kind == Restart.GOAL_KICK:
@@ -316,7 +423,10 @@ func _setup_restart(kind: Restart, team: int, spot: Vector3) -> void:
 	taker.global_position = spot - aim * 0.62
 	taker.velocity = Vector3.ZERO
 	taker.face(aim)
-	_place_ball(Vector3(spot.x, BALL_R, spot.z))
+	if kind == Restart.THROW_IN:
+		_place_ball(taker.global_position + Vector3.UP * 1.9)
+	else:
+		_place_ball(Vector3(spot.x, BALL_R, spot.z))
 	_give_ball(taker, true)
 	taker.decision_timer = rng.randf_range(0.5, 1.0)
 	for p in squad(1 - team):
@@ -334,7 +444,13 @@ func _setup_restart(kind: Restart, team: int, spot: Vector3) -> void:
 	_show_message("%s · %s" % [str(names[kind]), str(team_info[team]["short"])], 1.5)
 
 func _check_rules() -> void:
+	# En el saque de banda el lanzador sostiene el balón por fuera de la línea; sigue en
+	# juego hasta que, ya lanzado, entra al campo (o pasa el margen de throw_grace).
+	if taker_locked and restart_kind == Restart.THROW_IN and ball_owner != null:
+		return
 	var bp := ball.global_position
+	if throw_grace > 0.0 and absf(bp.z) <= HALF_W:
+		throw_grace = 0.0
 	if absf(bp.x) > HALF_L + BALL_R:
 		if absf(bp.z) < GOAL_HALF_W and bp.y < GOAL_H:
 			_goal_scored(0 if bp.x > 0.0 else 1)
@@ -347,20 +463,21 @@ func _check_rules() -> void:
 		else:
 			_setup_restart(Restart.GOAL_KICK, defending_side, Vector3(sx * (HALF_L - 5.5), 0, sz * 5.0))
 		return
-	if absf(bp.z) > HALF_W + BALL_R:
+	if absf(bp.z) > HALF_W + BALL_R and throw_grace <= 0.0:
 		_setup_restart(Restart.THROW_IN, 1 - last_touch_team, Vector3(clampf(bp.x, -HALF_L + 1.0, HALF_L - 1.0), 0, signf(bp.z) * (HALF_W - 0.2)))
 
 func _goal_scored(side: int) -> void:
 	score[side] += 1
 	_release_ball()
 	phase = Phase.GOAL
-	phase_timer = 3.0
+	phase_timer = 4.0
 	kickoff_team = 1 - side
 	var scorer := ""
 	if last_kicker != null:
 		scorer = last_kicker.data.player_name
 		if last_kicker.team != side:
 			scorer += " (p.p.)"
+	_start_celebration(side)
 	_show_message("¡GOOOL de %s!  %s" % [str(team_info[side]["name"]), scorer], 3.0)
 
 func _check_clock() -> void:
@@ -374,7 +491,66 @@ func _check_clock() -> void:
 	else:
 		phase = Phase.FULLTIME
 		_release_ball()
+		_stop_all_players()
 		_show_fulltime()
+
+# ---------------------------------------------------------------- celebraciones y animación
+
+func _start_celebration(side: int) -> void:
+	celebrating.clear()
+	goal_scorer = last_kicker if last_kicker != null and last_kicker.team == side else null
+	if goal_scorer == null:
+		goal_scorer = _closest_to(squad(side), ball.global_position, true)
+	if goal_scorer == null:
+		return
+	close_target = goal_scorer
+	celebrating[goal_scorer] = goal_scorer.look.celebration
+	for p in squad(side):
+		if p != goal_scorer and not p.is_goalkeeper() and _hdist(p.global_position, goal_scorer.global_position) < 26.0:
+			celebrating[p] = "celebrate_arms" if fx_rng.randf() < 0.5 else "celebrate"
+
+# Durante el gol, el goleador frena poco a poco y se vuelve hacia la cámara del primer plano;
+# los compañeros cercanos van a abrazarlo.
+func _celebration_move(p: Footballer, delta: float) -> void:
+	if phase == Phase.GOAL and goal_scorer != null and celebrating.has(p):
+		if p == goal_scorer:
+			p.steer(Vector3.ZERO, 5.0, delta, _close_cam_spot(p))
+			return
+		var to := _flat(goal_scorer.global_position - p.global_position)
+		var dist := to.length()
+		var desired := to / dist * minf(p.run_speed(), (dist - 1.8) * 2.0) if dist > 2.2 else Vector3.ZERO
+		p.steer(desired, 14.0, delta, goal_scorer.global_position)
+		return
+	p.steer(Vector3.ZERO, 10.0, delta)
+
+func _stop_all_players() -> void:
+	for p in _all_players():
+		p.velocity = Vector3.ZERO
+		p.visual.set_hold("")
+
+# Poses mantenidas, mirada y guardia del portero según lo que pasa en el partido.
+func _update_visuals() -> void:
+	var bp := ball.global_position
+	for p in _all_players():
+		var hold := ""
+		var look_at := bp + Vector3.UP * 0.1
+		if phase == Phase.GOAL and celebrating.has(p):
+			var near_scorer := p == goal_scorer or (goal_scorer != null and _hdist(p.global_position, goal_scorer.global_position) < 3.0)
+			if near_scorer and _flat(p.velocity).length() < 2.5:
+				hold = str(celebrating[p])
+			if p == goal_scorer:
+				look_at = camera.global_position
+			elif goal_scorer != null:
+				look_at = goal_scorer.global_position + Vector3.UP * 1.6
+		elif _ball_in_hands(p):
+			hold = "gk_hold" if p == gk_hands else "throw_hold"
+		elif p == ball_owner:
+			look_at = p.global_position + p.forward() * 6.0 + Vector3.UP * 0.4
+		p.visual.set_hold(hold)
+		p.visual.set_look(look_at)
+		if p.is_goalkeeper():
+			var own_goal_x := -HALF_L * attack_dir(p.team)
+			p.visual.set_alert(phase == Phase.PLAY and ball_owner != p and absf(bp.x - own_goal_x) < 32.0)
 
 # ---------------------------------------------------------------- balón
 
@@ -445,6 +621,16 @@ func _give_ball(p: Footballer, lock: bool) -> void:
 func _release_ball() -> void:
 	ball_owner = null
 	taker_locked = false
+	gk_hands = null
+
+# El portero sujeta el balón tras blocarlo hasta poco antes de sacar; en el saque de
+# banda, el lanzador lo tiene sobre la cabeza.
+func _ball_in_hands(p: Footballer) -> bool:
+	if p == null or p != ball_owner:
+		return false
+	if taker_locked and restart_kind == Restart.THROW_IN:
+		return true
+	return p == gk_hands and p.decision_timer > 0.3
 
 # Conducción: el balón va unos centímetros por delante del jugador; al correr, toques más largos.
 func _carry_ball(delta: float) -> void:
@@ -453,6 +639,9 @@ func _carry_ball(delta: float) -> void:
 	var reach := 0.5 + clampf(speed / 10.0, 0.0, 1.0) * 0.4
 	var target := p.global_position + p.forward() * reach
 	target.y = BALL_R
+	var held := _ball_in_hands(p)
+	if held:
+		target = p.visual.hands_point()
 	var bp := ball.global_position
 	if _hdist(bp, target) > 3.0:
 		_stat("perdida_conduccion")
@@ -460,9 +649,9 @@ func _carry_ball(delta: float) -> void:
 		return
 	var gain := minf(12.0, 0.8 / maxf(delta, 0.001))
 	var v := _flat(p.velocity) + (target - bp) * gain
-	v.y = (BALL_R - bp.y) * gain
+	v.y = (target.y - bp.y) * gain
 	ball.linear_velocity = v
-	ball.angular_velocity = Vector3(v.z, 0.0, -v.x) / BALL_R
+	ball.angular_velocity = Vector3.ZERO if held else Vector3(v.z, 0.0, -v.x) / BALL_R
 
 # Resistencia a la rodadura cuando el balón va por el suelo.
 func _ball_rolling_resistance(delta: float) -> void:
@@ -490,7 +679,9 @@ func _ground_speed_for(distance: float, arrive: float) -> float:
 		x += step
 	return minf(s, 32.0)
 
-func _launch(p: Footballer, vel: Vector3) -> void:
+# kind: "shot", "lob" (pase alto), "pass" o "header"; el saque de banda se detecta solo.
+func _launch(p: Footballer, vel: Vector3, kind := "pass") -> void:
+	var throw_in := taker_locked and restart_kind == Restart.THROW_IN and ball_owner == p
 	_release_ball()
 	var bp := ball.global_position
 	if bp.y < BALL_R:
@@ -501,7 +692,13 @@ func _launch(p: Footballer, vel: Vector3) -> void:
 	p.kick_cooldown = 0.4
 	launch_grace = 0.18 if h.length() > 6.0 else 0.0
 	p.face(h)
-	p.visual.play_kick()
+	if throw_in:
+		throw_grace = 1.0
+		p.visual.play_throw()
+	elif kind == "header":
+		p.visual.play_header()
+	else:
+		p.visual.play_kick(kind != "pass")
 	last_touch_team = p.team
 	last_kicker = p
 
@@ -524,7 +721,7 @@ func _shoot(p: Footballer, power: float, aim_z: float) -> void:
 	dir /= dist
 	var t := dist / speed
 	var vy := clampf((h_target - bp.y) / t + 0.5 * GRAVITY * t, 0.4, 14.0)
-	_launch(p, dir * speed + Vector3.UP * vy)
+	_launch(p, dir * speed + Vector3.UP * vy, "shot")
 
 func _pass_to(p: Footballer, target: Footballer, lofted: bool, power := 0.5) -> void:
 	var bp := ball.global_position
@@ -546,10 +743,10 @@ func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5) ->
 	if lofted:
 		var t := 0.6 + dist * 0.022
 		var vh := dist / t * 1.03
-		_launch(p, dir * vh + Vector3.UP * (0.5 * GRAVITY * t))
+		_launch(p, dir * vh + Vector3.UP * (0.5 * GRAVITY * t), "lob")
 	else:
 		var speed := _ground_speed_for(dist, 3.0 + power * 4.0)
-		_launch(p, dir * speed)
+		_launch(p, dir * speed, "pass")
 
 # Elige receptor según la dirección indicada (pase asistido estilo clásico).
 func _pick_pass_target(p: Footballer, dir_hint: Vector3) -> Footballer:
@@ -615,10 +812,10 @@ func _header(p: Footballer) -> void:
 	var goal := Vector3(HALF_L * d, 0.0, rng.randf_range(-3.0, 3.0))
 	var to := _flat(goal - bp)
 	if to.length() < 20.0:
-		_launch(p, to.normalized() * 13.0 + Vector3.UP * rng.randf_range(-1.0, 1.5))
+		_launch(p, to.normalized() * 13.0 + Vector3.UP * rng.randf_range(-1.0, 1.5), "header")
 	else:
 		var dir := Vector3(d, 0.0, rng.randf_range(-0.6, 0.6)).normalized()
-		_launch(p, dir * 11.0 + Vector3.UP * 5.0)
+		_launch(p, dir * 11.0 + Vector3.UP * 5.0, "header")
 	p.kick_cooldown = 0.5
 
 # ---------------------------------------------------------------- control humano
@@ -683,7 +880,7 @@ func _update_human(delta: float, allow_actions: bool) -> void:
 		if Input.is_action_just_pressed("shoot") and p.tackle_timer <= 0.0 and p.stun_timer <= 0.0:
 			p.tackle_timer = 0.45
 			p.tackle_resolved = false
-			p.visual.play_kick()
+			p.visual.play_tackle()
 		return
 	for action: String in ["shoot", "pass_ball", "lob_pass"]:
 		if Input.is_action_just_pressed(action):
@@ -911,6 +1108,8 @@ func _ai_goalkeeper(p: Footballer, delta: float) -> void:
 			if absf(cross_z) < GOAL_HALF_W + 1.5:
 				target = Vector3(line_x, 0, clampf(cross_z, -GOAL_HALF_W + 0.2, GOAL_HALF_W - 0.2))
 				urgent = true
+				if t < 0.3 and _flat(bv).length() > 12.0:
+					_gk_reach_visual(p, Vector3(line_x, bp.y, cross_z), false, 0.9)
 	if not urgent:
 		var everyone := _all_players()
 		var closest := _closest_to(everyone, bp, false)
@@ -928,6 +1127,10 @@ func _ai_goalkeeper(p: Footballer, delta: float) -> void:
 	var speed := p.run_speed() * (0.85 + p.data.rating * 0.002) if urgent else p.run_speed() * 0.8
 	var desired := to.normalized() * minf(speed, to.length() * 4.0) if to.length() > 0.05 else Vector3.ZERO
 	p.steer(desired, 45.0 if urgent else 25.0, delta, bp)
+	# Se desplaza de lado sin dejar de mirar al balón.
+	var to_ball := _flat(bp - p.global_position)
+	if _flat(p.velocity).length() < 4.0 and to_ball.length() > 0.5:
+		p.rotation.y = lerp_angle(p.rotation.y, atan2(to_ball.x, to_ball.z), minf(1.0, delta * 10.0))
 
 # ---------------------------------------------------------------- posesión
 
@@ -963,16 +1166,16 @@ func _update_possession(delta: float) -> void:
 		var chance := clampf(0.62 + (best.data.rating - 75) * 0.02 - (bspeed - 14.0) * 0.02 - best_d * 0.28, 0.08, 0.92)
 		if rng.randf() > chance:
 			best.kick_cooldown = 1.0
-			best.visual.play_kick()
+			_gk_reach_visual(best, bp, false, 0.55)
 			if best_d > 0.9 or rng.randf() < 0.35:
 				return  # el portero no llega: el balón sigue su trayectoria
 			var v := ball.linear_velocity
 			ball.linear_velocity = Vector3(-v.x * 0.3, absf(v.y) * 0.4 + 2.0, v.z * 0.5 + rng.randf_range(-5.0, 5.0))
 			best.kick_cooldown = 0.8
-			best.visual.play_kick()
 			last_touch_team = best.team
 			_show_message("¡Paradón de %s!" % best.data.player_name, 1.2)
 			return
+		_gk_reach_visual(best, bp, true, 0.55)
 		_show_message("Atrapa %s" % best.data.player_name, 1.0)
 	elif bspeed > 19.0 and not best.is_goalkeeper():
 		if rng.randf() > 0.5:
@@ -980,10 +1183,29 @@ func _update_possession(delta: float) -> void:
 			ball.linear_velocity *= 0.7
 			last_touch_team = best.team
 			return
+	var from_rival := last_touch_team != best.team
 	_give_ball(best, false)
+	if best.is_goalkeeper() and from_rival and _in_own_box(best.team, bp):
+		# Lo bloca con las manos: lo sujeta un momento antes de sacar.
+		gk_hands = best
+		best.decision_timer = rng.randf_range(0.9, 1.5)
+		if bp.y > 0.4 and not best.visual.is_busy():
+			best.visual.play_catch()
+
+# Animación del portero al llegar al balón: estirada si está lejos del cuerpo, blocaje si no.
+func _gk_reach_visual(gk: Footballer, point: Vector3, catching: bool, dive_from: float) -> void:
+	if gk.visual.is_busy():
+		return
+	var lateral := (point - gk.global_position).dot(gk.global_transform.basis.x)
+	if absf(lateral) > dive_from:
+		gk.visual.play_dive(lateral > 0.0)
+	elif catching or point.y > 0.5:
+		gk.visual.play_catch()
 
 func _contest(delta: float) -> void:
 	var owner_p := ball_owner
+	if owner_p == gk_hands:
+		return  # no se le puede disputar el balón al portero que lo tiene en las manos
 	var bp := ball.global_position
 	for p in squad(1 - owner_p.team):
 		if p.stun_timer > 0.0:
@@ -997,6 +1219,7 @@ func _contest(delta: float) -> void:
 			else:
 				p.stun_timer = 0.7
 				p.tackle_timer = 0.0
+				p.visual.play_stumble()
 			return
 		if dist < 1.05:
 			var is_human := p == selected
@@ -1009,18 +1232,42 @@ func _contest(delta: float) -> void:
 func _steal(p: Footballer, victim: Footballer) -> void:
 	_stat("robo")
 	victim.stun_timer = 0.45
+	victim.visual.play_stumble()
+	if p.tackle_timer <= 0.0 and not p.visual.is_busy() and fx_rng.randf() < 0.5:
+		p.visual.play_tackle()
 	_give_ball(p, false)
 
 # ---------------------------------------------------------------- cámara y HUD
 
 func _place_camera(delta: float) -> void:
+	if viewer_active:
+		_place_viewer_camera(delta)
+		return
 	var bp := ball.global_position if ball != null else Vector3.ZERO
 	var focus := Vector3(clampf(bp.x, -HALF_L + 14.0, HALF_L - 14.0), 0, clampf(bp.z * 0.6, -14.0, 14.0))
 	if phase == Phase.MENU:
 		focus = Vector3.ZERO
 	cam_focus = cam_focus.lerp(focus, minf(1.0, delta * 2.5))
-	camera.global_position = cam_focus + Vector3(0, 20.0, 40.0)
-	camera.look_at(cam_focus + Vector3(0, 0, -3.0), Vector3.UP)
+	var cam_pos := cam_focus + Vector3(0, 20.0, 40.0)
+	var cam_look := cam_focus + Vector3(0, 0, -3.0)
+	# Primer plano del goleador durante la celebración.
+	var has_close := is_instance_valid(close_target)
+	var want_close := 1.0 if has_close and phase == Phase.GOAL and phase_timer < 3.3 else 0.0
+	close_blend = move_toward(close_blend, want_close, delta * 1.1)
+	if close_blend > 0.0 and has_close:
+		var sp := close_target.global_position
+		var t := smoothstep(0.0, 1.0, close_blend)
+		cam_pos = cam_pos.lerp(_close_cam_spot(close_target), t)
+		cam_look = cam_look.lerp(sp + Vector3(0, 1.15, 0), t)
+	camera.global_position = cam_pos
+	camera.look_at(cam_look, Vector3.UP)
+
+# Sitio de la cámara del primer plano: a un lado del protagonista, hacia el centro del campo.
+func _close_cam_spot(p: Footballer) -> Vector3:
+	var sp := p.global_position
+	var side_x := -attack_dir(p.team) * 2.4
+	var side_z := 6.8 if sp.z < 22.0 else -6.8
+	return sp + Vector3(side_x, 2.1, side_z)
 
 func _format_clock() -> String:
 	var game_seconds := int(clock / half_seconds * 2700.0) + (2700 if half == 2 else 0)
@@ -1108,6 +1355,7 @@ func _build_hud() -> void:
 
 func _show_menu() -> void:
 	phase = Phase.MENU
+	_stop_all_players()
 	match_hud.visible = false
 	if is_instance_valid(menu_panel):
 		menu_panel.queue_free()
@@ -1138,6 +1386,10 @@ func _show_menu() -> void:
 	play.text = "Jugar partido"
 	play.pressed.connect(_on_play_pressed)
 	column.add_child(play)
+	var squads := Button.new()
+	squads.text = "Ver plantillas"
+	squads.pressed.connect(func() -> void: _open_viewer(home_option.selected))
+	column.add_child(squads)
 	var league := Button.new()
 	league.text = "Liga (próximamente)"
 	league.disabled = true
@@ -1200,6 +1452,129 @@ func _show_fulltime() -> void:
 	menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	back.grab_focus()
 
+# ---------------------------------------------------------------- visor de plantillas
+
+const VIEWER_ORIGIN := Vector3(0.0, 0.0, 22.0)
+const VIEWER_SPACING := 4.0
+
+var viewer_active := false
+var viewer_team := 0
+var viewer_index := 0
+var viewer_angle := 0.0
+var viewer_spin := true
+var viewer_dist := 2.5
+var viewer_players: Array[Footballer] = []
+var viewer_panel: PanelContainer
+var viewer_label: Label
+var viewer_cam_pos := Vector3.ZERO
+
+func _open_viewer(team_index: int) -> void:
+	_close_viewer(false)
+	if is_instance_valid(menu_panel):
+		menu_panel.queue_free()
+	phase = Phase.MENU
+	viewer_active = true
+	viewer_team = posmod(team_index, all_teams.size())
+	viewer_index = 0
+	for p in _all_players():
+		p.visible = false
+	var team: Dictionary = all_teams[viewer_team]
+	var field := team_kit(team, 0)
+	var keeper := keeper_kit(Color(0.2, 0.75, 0.3))
+	var players: Array = team["players"]
+	for i in players.size():
+		var pd := players[i] as PlayerData
+		var p := Footballer.new()
+		p.setup(pd, 0, keeper if Footballer.group_for(pd.position) == "GK" else field)
+		add_child(p)
+		p.global_position = VIEWER_ORIGIN + Vector3((i - (players.size() - 1) / 2.0) * VIEWER_SPACING, 0.0, 0.0)
+		p.face(Vector3(0, 0, 1))
+		viewer_players.append(p)
+	_build_viewer_ui()
+	_update_viewer_label()
+	viewer_cam_pos = _viewer_camera_spot()
+
+func _close_viewer(back_to_menu := true) -> void:
+	for p in viewer_players:
+		p.queue_free()
+	viewer_players.clear()
+	viewer_active = false
+	if is_instance_valid(viewer_panel):
+		viewer_panel.queue_free()
+	for p in _all_players():
+		p.visible = true
+	if back_to_menu:
+		_show_menu()
+
+func _viewer_step(step: int) -> void:
+	if viewer_players.is_empty():
+		return
+	viewer_index = posmod(viewer_index + step, viewer_players.size())
+	_update_viewer_label()
+
+func _viewer_input() -> void:
+	if Input.is_action_just_pressed("ui_left") or Input.is_action_just_pressed("move_left"):
+		_viewer_step(-1)
+	elif Input.is_action_just_pressed("ui_right") or Input.is_action_just_pressed("move_right"):
+		_viewer_step(1)
+	elif Input.is_action_just_pressed("ui_cancel"):
+		_close_viewer()
+
+func _viewer_camera_spot() -> Vector3:
+	var p := viewer_players[viewer_index]
+	return p.global_position + Vector3(sin(viewer_angle) * viewer_dist, lerpf(1.5, 1.68, _viewer_zoom()), cos(viewer_angle) * viewer_dist)
+
+func _viewer_zoom() -> float:
+	return clampf((2.5 - viewer_dist) / 1.6, 0.0, 1.0)
+
+func _place_viewer_camera(delta: float) -> void:
+	if viewer_players.is_empty():
+		return
+	if viewer_spin:
+		viewer_angle += delta * 0.42
+	var p := viewer_players[viewer_index]
+	viewer_cam_pos = viewer_cam_pos.lerp(_viewer_camera_spot(), minf(1.0, delta * 3.0))
+	camera.global_position = viewer_cam_pos
+	camera.look_at(p.global_position + Vector3.UP * lerpf(1.15, 1.66 * p.look.height_scale, _viewer_zoom()), Vector3.UP)
+	for q in viewer_players:
+		q.visual.set_look(camera.global_position)
+
+func _update_viewer_label() -> void:
+	if viewer_label == null or viewer_players.is_empty():
+		return
+	var p := viewer_players[viewer_index]
+	var team: Dictionary = all_teams[viewer_team]
+	viewer_label.text = "%s\n%d · %s   %s · media %d" % [str(team["name"]), p.data.number, p.data.player_name, p.data.position, p.data.rating]
+
+func _build_viewer_ui() -> void:
+	viewer_panel = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.05, 0.12, 0.82)
+	style.set_content_margin_all(14)
+	style.set_corner_radius_all(6)
+	viewer_panel.add_theme_stylebox_override("panel", style)
+	hud.add_child(viewer_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	viewer_panel.add_child(column)
+	viewer_label = _label("", 20)
+	viewer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(viewer_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(row)
+	var buttons := [["◀ Anterior", func() -> void: _viewer_step(-1)], ["Siguiente ▶", func() -> void: _viewer_step(1)],
+		["Girar", func() -> void: viewer_spin = not viewer_spin], ["Otro equipo", func() -> void: _open_viewer(viewer_team + 1)],
+		["Volver", func() -> void: _close_viewer()]]
+	for item: Array in buttons:
+		var b := Button.new()
+		b.text = str(item[0])
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(item[1] as Callable)
+		row.add_child(b)
+	viewer_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
+
 # ---------------------------------------------------------------- prueba automática
 
 func _save_shot() -> void:
@@ -1218,6 +1593,7 @@ func _set_action(action: String, pressed: bool) -> void:
 var autotest_human := false
 var shot_path := ""
 var shot_taken := 0
+var goal_shot := false
 
 func _start_autotest(with_human: bool) -> void:
 	autotest = true
@@ -1226,13 +1602,25 @@ func _start_autotest(with_human: bool) -> void:
 	human_team = 0 if with_human else -1
 	Engine.physics_ticks_per_second = 60
 	Engine.max_physics_steps_per_frame = 64
-	_start_match(0, 1)
+	# --teams=local,visitante elige los equipos por índice (por defecto, los dos primeros).
+	var home_index := 0
+	var away_index := 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--teams="):
+			var parts := a.substr(8).split(",")
+			var last := all_teams.size() - 1
+			home_index = clampi(int(parts[0]), 0, last)
+			away_index = clampi(int(parts[1]), 0, last) if parts.size() > 1 else (home_index + 1) % all_teams.size()
+	_start_match(home_index, away_index)
 
 func _autotest_tick(delta: float) -> void:
 	autotest_log_timer += delta
-	if shot_path != "" and shot_taken == 0 and clock > 6.0:
-		shot_taken = 1
-		_save_shot()
+	if shot_path != "" and shot_taken == 0:
+		# El primer plano se captura al final de la celebración, cuando el goleador ya mira a cámara.
+		var ready_shot := phase == Phase.GOAL and close_blend >= 1.0 and phase_timer < 1.2 if goal_shot else clock > 6.0
+		if ready_shot:
+			shot_taken = 1
+			_save_shot()
 	if autotest_human:
 		# Pulsaciones simuladas: corre hacia la portería rival, carga y suelta tiros, pases y cambios.
 		var cycle := fmod(clock, 3.0)

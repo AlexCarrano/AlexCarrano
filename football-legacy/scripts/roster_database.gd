@@ -81,5 +81,6 @@ static func _finish_team(t: Dictionary, primary: Color, secondary: Color, player
 		"secondary": secondary,
 		"shorts": shorts,
 		"formation": str(t.get("formation", "4-4-2")),
+		"kit": t.get("kit", {}) if t.get("kit") is Dictionary else {},
 		"players": players,
 	}

@@ -10,6 +10,11 @@
       "primary_color": "#75AADB",
       "secondary_color": "#FFFFFF",
       "formation": "4-3-3",
+      "kit": {
+        "pattern": "vertical_stripes",
+        "stripes": 6,
+        "socks_color": "#FFFFFF"
+      },
       "players": [
         {
           "name": "Emiliano Martínez",

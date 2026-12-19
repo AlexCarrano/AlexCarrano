@@ -1,6 +1,6 @@
 {
   "teams": [
     {"id":"azules_fc","name":"Azules FC","short":"AZU","color":"#1538D1","rating":72},
-    {"id":"rojos_fc","name":"Rojos FC","short":"ROJ","color":"#C71924","rating":70}
+    {"id":"rojos_fc","name":"Rojos FC","short":"ROJ","color":"#C71924","rating":70,"kit":{"pattern":"sash"}}
   ]
 }
