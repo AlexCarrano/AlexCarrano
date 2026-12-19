@@ -219,4 +219,9 @@ data/                        Equipos
 - Las plantillas de `rosters.json` usan nombres reales como datos de referencia para un prototipo privado. Los rostros son genéricos y no reproducen a esas personas. Para distribuir el juego hacen falta licencias de nombres, imágenes y equipaciones, o sustituirlas por equipos ficticios (como los de `teams.json`).
 
 ## Exportación
-El proyecto usa el renderizador Compatibility. Al exportar, añade `data/*.json` al filtro de archivos no-recurso del preset para que se incluyan los equipos.
+El proyecto usa el renderizador Compatibility. `export_presets.cfg` trae dos presets, Windows Desktop y Linux (64 bits). Los dos incluyen `data/*.json` (los equipos) y meten los datos del juego dentro del ejecutable. Con las plantillas de exportación de Godot 4.3 instaladas, desde `football-legacy/`:
+```
+godot --headless --export-release "Windows Desktop" export/windows/FootballLegacy3D.exe
+godot --headless --export-release "Linux" export/linux/FootballLegacy3D.x86_64
+```
+El ejecutable de Windows no está firmado, así que Windows puede avisar la primera vez que se abre. Necesita una tarjeta gráfica con OpenGL 3.3.
