@@ -181,9 +181,30 @@ func _environment() -> void:
 			_fill_light(Vector3(-45, 90, 0), Color(0.95, 0.97, 1.0), 0.28)
 			_fill_light(Vector3(-45, -90, 0), Color(0.95, 0.97, 1.0), 0.28)
 			_glow(env, 0.9)
+			# De noche no hay una sombra principal: cada jugador lleva una por foco (GroundShadows).
+			key_light.shadow_enabled = false
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+
+# Focos para las sombras pintadas bajo los jugadores (GroundShadows): las torres de luz del
+# estadio o, en el Estadio del Puerto, que lleva los focos en la cubierta, cuatro puntos en las
+# esquinas del borde de la cubierta.
+func shadow_setup() -> Dictionary:
+	var lights: Array[Vector3] = []
+	for m: Dictionary in spec["masts"]:
+		var pos: Vector2 = m["pos"]
+		lights.append(Vector3(pos.x, float(m["h"]) + (m["head"] as Vector2).y * 0.5, pos.y))
+	if lights.is_empty():
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				lights.append(Vector3(sx * 58.9, 32.0, sz * 38.9))
+	# De día, una sombra tenue por torre (como si los focos siguieran encendidos) ayuda a
+	# distinguir a los jugadores sobre el césped sin competir con la sombra del sol.
+	var streak: float = [0.12, 0.12, 0.38][time_of_day]
+	if lights.size() > 4:
+		streak *= 0.8
+	return {"lights": lights, "streak": streak, "contact": 0.3}
 
 func _fill_light(rot: Vector3, color: Color, energy: float) -> void:
 	var l := DirectionalLight3D.new()
@@ -212,6 +233,9 @@ func _pitch_surface() -> void:
 	mat.set_shader_parameter("apron_color", spec["apron"])
 	mat.set_shader_parameter("track", 1.0 if spec.get("track", false) else 0.0)
 	mat.set_shader_parameter("track_color", spec.get("track_color", Color(0.42, 0.13, 0.09)))
+	# Césped algo apagado para que las camisetas resalten; al atardecer, la luz anaranjada ya
+	# lo apaga bastante y se le quita menos color.
+	mat.set_shader_parameter("grass_saturation", [0.72, 0.92, 0.8][time_of_day])
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = spec["ground"]

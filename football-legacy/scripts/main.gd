@@ -85,6 +85,7 @@ var penalties: Array = []
 # Estadio, ambiente y redes.
 const INTRO_LEN := 5.0
 var stadium: Stadium
+var ground_shadows: GroundShadows
 var stadium_index := 0
 var time_index := 0
 var net_mats: Array[ShaderMaterial] = []
@@ -109,6 +110,8 @@ func _ready() -> void:
 	settings["stadium"] = stadium_index
 	settings["time"] = time_index
 	net_mats = PitchBuilder.build(self, HALF_L, HALF_W, GOAL_HALF_W, GOAL_H)
+	ground_shadows = GroundShadows.new()
+	add_child(ground_shadows)
 	_apply_stadium(stadium_index, time_index)
 	_spawn_ball()
 	camera = Camera3D.new()
@@ -173,6 +176,7 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_place_camera(delta)
 	_update_ambience(delta)
+	ground_shadows.update_shadows(_all_players(), ball.global_position, ball.visible and not viewer_active)
 	if viewer_active:
 		_viewer_input()
 	if phase == Phase.MENU:
@@ -1580,6 +1584,10 @@ func _apply_stadium(s: int, t: int) -> void:
 		stadium.queue_free()
 	stadium = Stadium.create(s, t)
 	add_child(stadium)
+	var shade := stadium.shadow_setup()
+	var shade_lights: Array[Vector3] = []
+	shade_lights.assign(shade["lights"])
+	ground_shadows.configure(shade_lights, float(shade["streak"]), float(shade["contact"]))
 	if not kits[0].is_empty():
 		_dress_crowd()
 

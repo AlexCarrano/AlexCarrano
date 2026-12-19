@@ -58,7 +58,7 @@ En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cáma
   - apellido y flecha sobre el jugador controlado (se ocultan en el primer plano del gol);
   - ficha abajo a la izquierda con su puesto, dorsal, nombre, energía y potencia del golpeo;
   - radar abajo en el centro.
-- **Cámaras**: amplia (todo el ancho del campo), normal (la de serie) y cercana. Se eligen al preparar el partido, en Opciones o en la pausa. Las tres se han comprobado contra la geometría de los cuatro estadios para que no atraviesen ninguna grada.
+- **Cámaras**: amplia (todo el ancho del campo), normal (la de serie) y cercana. Se eligen al preparar el partido, en Opciones o en la pausa. Están cerca del juego para que los jugadores se vean grandes (con la normal, unos 65 píxeles de alto a 720p en el centro de la imagen) y siguen el balón hasta la banda más cercana sin perderlo. Las tres se han comprobado contra la geometría de los cuatro estadios para que no atraviesen ninguna grada.
 - **Final del partido**: resultado con goleadores y minuto, posesión, tiros, tiros a puerta y córneres. En el amistoso se puede jugar la revancha; en la copa se vuelve al cuadro.
 
 ### Apartado visual
@@ -107,6 +107,7 @@ Lo que tiene cada estadio:
 - **Vallas LED** con patrocinadores inventados que van rotando. Con un gol todas muestran «¡GOL!».
 - **Videomarcadores** con el resultado y el reloj en directo, y **banquillos** con suplentes y cuerpo técnico.
 - **Césped**:
+  - de color algo apagado, para que las camisetas resalten;
   - cinco dibujos de corte cuyas franjas cambian con el ángulo de la cámara;
   - desgaste en las áreas y el centro;
   - líneas nítidas a cualquier distancia;
@@ -115,6 +116,7 @@ Lo que tiene cada estadio:
   - de día, sol con sombras y nubes;
   - al atardecer, sol bajo, cielo naranja y sombras largas;
   - de noche, focos encendidos, estrellas y ventanas iluminadas en los edificios.
+- **Sombras de los focos**: cada jugador proyecta una sombra alargada por cada torre de luz, que crece cuanto más lejos está de ella (la «X» de los partidos de noche; de día y al atardecer, tenue). Bajo los pies hay siempre una mancha de contacto. El balón tiene la suya, que se aclara cuando sube y, de noche, se separa en una por foco para calcular dónde cae.
 - **Porterías y banderines**: la red tiene malla en rombo, se comba donde entra el balón y vuelve oscilando. Los banderines de córner ondean.
 - **Presentación del partido**: antes del saque, la cámara entra desde el aire hasta el plano de juego. Se salta con Espacio, E o Intro.
 
@@ -192,6 +194,7 @@ scripts/player_data.gd       Atributos
 scripts/roster_database.gd   Carga de equipos JSON
 scripts/pitch_builder.gd     Suelo físico, porterías con red y banderines
 scripts/stadium.gd           Estadios: diseños, luz y cielo por hora, público, vallas, marcadores, banquillos, alrededores
+scripts/ground_shadows.gd    Sombras de los focos y de contacto bajo jugadores y balón
 scripts/stand_geometry.gd    Geometría de tribunas: gradas, antepechos, cubiertas, pilares y posición de cada espectador
 scripts/radar.gd             Radar
 shaders/                     Jugador (piel, ojos, pelo, equipación) y estadio (césped, asientos, público, vallas,
@@ -209,7 +212,7 @@ data/                        Equipos
 - Sin faltas, fueras de juego, tarjetas ni cambios: las plantillas tienen once jugadores y no hay suplentes. Los penaltis de la copa se simulan, no se juegan.
 - Los equipos no cambian de campo en el descanso.
 - Un solo jugador humano. El mando está configurado pero no se ha probado con uno físico.
-- El público son siluetas dibujadas sobre planos que miran al campo, no modelos 3D. Los focos de noche son luces direccionales: los jugadores tienen una sola sombra, no una por torre.
+- El público son siluetas dibujadas sobre planos que miran al campo, no modelos 3D. Las sombras de los focos están pintadas sobre el césped (no salen de la luz) y no tienen la silueta exacta del jugador.
 - El equilibrio de la IA se ha ajustado con partidos simulados (de CPU contra CPU con partes de 180 s salen de 1 a 4 goles); hay que afinarlo jugando.
 
 ## Derechos y créditos

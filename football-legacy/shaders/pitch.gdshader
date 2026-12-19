@@ -6,6 +6,8 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform vec3 grass_color : source_color = vec3(0.11, 0.25, 0.07);
+uniform float grass_saturation = 0.72;
+uniform float grass_brightness = 0.93;
 uniform vec3 line_color : source_color = vec3(0.80, 0.81, 0.78);
 uniform vec2 half_size = vec2(52.5, 34.0);
 uniform float line_width = 0.12;
@@ -144,6 +146,8 @@ void fragment() {
 	float mid = vnoise(p * 1.7);
 	float fine = mix(hash(floor(p * 40.0)), 0.5, clamp(px * 30.0, 0.0, 1.0));
 	vec3 col = grass_color * (0.92 + 0.14 * big + 0.08 * (mid - 0.5) + 0.07 * (fine - 0.5));
+	// Verde algo apagado: así destacan las camisetas sobre el césped.
+	col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, grass_saturation) * grass_brightness;
 
 	vec2 hs = half_size;
 	vec2 a = abs(p);
