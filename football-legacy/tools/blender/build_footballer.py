@@ -1568,20 +1568,22 @@ BUILD = dict(
     neck_len=0.78,
     head=1.06,         # escala de la cabeza, con pelo, ojos y barba
     arm_len=0.95,      # brazo + antebrazo (la mano conserva su tamaño)
-    hips_w=1.08,       # anchura de cadera; también separa un poco las piernas
-    waist_w=1.10,
-    chest_w=1.15,      # pecho y hombros
-    hips_d=1.05,       # profundidad
-    chest_d=1.09,
-    neck_thick=0.10,   # engrosamiento extra en mitad del cuello
+    hips_w=1.12,       # anchura de cadera; también separa un poco las piernas
+    waist_w=1.20,      # cintura casi tan ancha como el pecho: tronco de bloque, poco entallado
+    chest_w=1.24,      # pecho
+    shoulder_w=1.29,   # hombros (y la base del cuello): espalda cuadrada
+    hips_d=1.08,       # profundidad
+    chest_d=1.14,
+    square=0.07,       # sección del tronco más cuadrada que ovalada (esquinas hacia fuera)
+    neck_thick=0.16,   # engrosamiento extra en mitad del cuello
 )
 # Grosor de cada tramo a lo largo del hueso (0 = cabeza del hueso, 1 = cola).
 LIMB_THICK = {
-    "thigh": [(0.0, 1.13), (0.5, 1.15), (1.0, 1.08)],
-    "shin": [(0.0, 1.08), (0.3, 1.15), (0.85, 1.05), (1.0, 1.0)],
-    "upper_arm": [(0.0, 1.16), (0.5, 1.17), (1.0, 1.10)],
-    "forearm": [(0.0, 1.10), (0.3, 1.13), (1.0, 1.04)],
-    "hand": [(0.0, 1.04), (1.0, 1.04)],
+    "thigh": [(0.0, 1.20), (0.5, 1.22), (1.0, 1.12)],
+    "shin": [(0.0, 1.12), (0.3, 1.20), (0.85, 1.08), (1.0, 1.02)],
+    "upper_arm": [(0.0, 1.25), (0.5, 1.24), (1.0, 1.15)],
+    "forearm": [(0.0, 1.15), (0.3, 1.18), (1.0, 1.07)],
+    "hand": [(0.0, 1.06), (1.0, 1.06)],
 }
 HIPS_REF_Z = 0.94
 NECK_REF = (Vector((0, 0.012, 1.47)), Vector((0, 0.018, 1.585)))   # cabeza y cola del hueso neck
@@ -1600,11 +1602,18 @@ def smooth_table(table, x):
 
 
 def torso_map(co):
-    """Tronco: más ancho y profundo según la altura, y algo más corto."""
+    """Tronco: más ancho y profundo según la altura, algo más corto y de sección más cuadrada."""
     B = BUILD
-    sx = smooth_table([(0.94, B["hips_w"]), (1.13, B["waist_w"]), (1.32, B["chest_w"])], co[2])
+    sx = smooth_table([(0.94, B["hips_w"]), (1.13, B["waist_w"]), (1.32, B["chest_w"]), (1.44, B["shoulder_w"])], co[2])
     sy = smooth_table([(0.94, B["hips_d"]), (1.13, (B["hips_d"] + B["chest_d"]) * 0.5), (1.32, B["chest_d"])], co[2])
-    return Vector((co[0] * sx, co[1] * sy, HIPS_NEW_Z + (co[2] - HIPS_REF_Z) * B["torso_len"]))
+    # Esquinas: lo que está en diagonal (entre el frente y el costado) sale un poco hacia fuera,
+    # así la sección pasa de óvalo a rectángulo de esquinas redondeadas. Nada en el eje (el hueso).
+    u, v = co[0] / 0.16, (co[1] - 0.01) / 0.11
+    r2 = u * u + v * v
+    k = 1.0
+    if r2 > 1e-6:
+        k += B["square"] * (2.0 * u * v / r2) ** 2 * smooth_table([(0.90, 0.3), (1.10, 1.0), (1.50, 1.0)], co[2]) * min(r2, 1.0)
+    return Vector((co[0] * sx * k, 0.01 + (co[1] - 0.01) * sy * k, HIPS_NEW_Z + (co[2] - HIPS_REF_Z) * B["torso_len"]))
 
 
 NECK_HEAD_NEW = torso_map(NECK_REF[0])
@@ -1997,12 +2006,12 @@ GAITS = {
                                                       (1.0, Vector((0.0, 0.0)))],
                  pitch_to=28.0, pitch_td=-12.0, heel_off=0.55, arm_f=Vector((0.0, -0.13, 0.95)), arm_b=Vector((0.0, 0.11, 0.95)),
                  arm_x=0.225, head=-2.0),
-    "jog": dict(v=4.2, duty=0.25, front=0.35, width=0.085, hip_z=-0.045, bob=0.022, bob_mode="run", lean=7.0, chest=4.0,
-                yaw=8.0, twist=11.0, roll=3.0, swing=None, lift=(0.30, 0.34), pitch_to=42.0, pitch_td=-4.0, heel_off=0.35,
-                arm_f=Vector((0.0, -0.20, 1.17)), arm_b=Vector((0.0, 0.14, 1.03)), arm_x=0.17, head=-8.0),
-    "sprint": dict(v=7.0, duty=0.15, front=0.32, width=0.075, hip_z=-0.06, bob=0.026, bob_mode="run", lean=11.0, chest=6.0,
-                   yaw=10.0, twist=15.0, roll=3.0, swing=None, lift=(0.42, 0.42), pitch_to=48.0, pitch_td=-2.0, heel_off=0.2,
-                   arm_f=Vector((0.0, -0.27, 1.27)), arm_b=Vector((0.0, 0.21, 1.08)), arm_x=0.15, head=-13.0),
+    "jog": dict(v=4.2, duty=0.27, front=0.35, width=0.09, hip_z=-0.06, bob=0.032, bob_mode="run", lean=8.5, chest=4.5,
+                yaw=8.0, twist=12.0, roll=4.0, swing=None, lift=(0.28, 0.32), pitch_to=40.0, pitch_td=-4.0, heel_off=0.35,
+                arm_f=Vector((0.0, -0.22, 1.18)), arm_b=Vector((0.0, 0.16, 1.02)), arm_x=0.19, head=-9.0),
+    "sprint": dict(v=7.0, duty=0.17, front=0.32, width=0.08, hip_z=-0.075, bob=0.036, bob_mode="run", lean=13.0, chest=6.5,
+                   yaw=10.0, twist=16.0, roll=4.0, swing=None, lift=(0.40, 0.40), pitch_to=46.0, pitch_td=-2.0, heel_off=0.2,
+                   arm_f=Vector((0.0, -0.30, 1.28)), arm_b=Vector((0.0, 0.24, 1.06)), arm_x=0.17, head=-14.0),
 }
 
 
@@ -2097,17 +2106,18 @@ def kick_keys():
     """Disparo con la derecha: contacto en el fotograma 7."""
     k0 = stand(foot_L=foot(0.10, -0.05), foot_R=foot(-0.09, 0.12, z=0.13, pitch=35, toe=-25), hips=(6, 0, 0),
                hand_L=hand(0.26, -0.05, 0.98), hand_R=hand(-0.24, 0.08, 0.95))
-    k4 = stand(hips_pos=Vector((0.03, 0.0, -0.06)), hips=(4, -6, 14), spine=(0, 0, -4), chest=(-4, -4, -6), head=(8, 0, 4),
-               foot_L=foot(0.13, -0.15, yaw=10, knee=(0.2, -1, 0)), foot_R=foot(-0.05, 0.36, z=0.44, pitch=70, yaw=-5),
-               hand_L=hand(0.48, -0.12, 1.20), hand_R=hand(-0.25, 0.20, 1.05), clav_L=10.0)
-    k7 = stand(hips_pos=Vector((0.03, -0.04, -0.06)), hips=(8, -4, -6), spine=(4, 0, -4), chest=(2, -3, -8), head=(14, 0, 0),
+    k4 = stand(hips_pos=Vector((0.035, 0.01, -0.09)), hips=(2, -8, 20), spine=(-2, 0, -6), chest=(-6, -5, -8), head=(8, 0, 4),
+               foot_L=foot(0.13, -0.15, yaw=10, knee=(0.2, -1, 0)), foot_R=foot(-0.05, 0.47, z=0.56, pitch=82, yaw=-5),
+               hand_L=hand(0.54, -0.14, 1.24), hand_R=hand(-0.27, 0.26, 1.06), clav_L=14.0)
+    k7 = stand(hips_pos=Vector((0.03, -0.05, -0.08)), hips=(12, -4, -8), spine=(6, 0, -4), chest=(4, -3, -9), head=(16, 0, 0),
                foot_L=foot(0.13, -0.15, yaw=10, knee=(0.2, -1, 0)), foot_R=foot(-0.03, -0.17, z=0.13, pitch=58, yaw=-4),
                hand_L=hand(0.46, -0.20, 1.17), hand_R=hand(-0.27, 0.15, 1.02), clav_L=8.0)
-    k11 = stand(hips_pos=Vector((0.02, -0.10, -0.01)), hips=(-6, -2, -16), spine=(-4, 0, -6), chest=(-6, 0, -8), head=(16, 0, 4),
-                foot_L=foot(0.13, -0.15, z=0.13, pitch=28, yaw=10, toe=-22), foot_R=foot(-0.03, -0.66, z=0.68, pitch=38, yaw=-4),
-                hand_L=hand(0.42, -0.30, 1.10), hand_R=hand(-0.30, 0.20, 1.10), clav_L=6.0)
-    k17 = stand(hips_pos=Vector((0.0, -0.14, -0.04)), hips=(6, 0, -6), foot_L=foot(0.11, -0.05, z=0.12, pitch=30, toe=-25),
-                foot_R=foot(-0.10, -0.40), hand_L=hand(0.28, -0.12, 0.98), hand_R=hand(-0.26, 0.08, 0.96))
+    k11 = stand(hips_pos=Vector((0.02, -0.12, 0.0)), hips=(-8, -2, -20), spine=(-5, 0, -7), chest=(-7, 0, -9), head=(16, 0, 4),
+                foot_L=foot(0.13, -0.15, z=0.14, pitch=32, yaw=10, toe=-24), foot_R=foot(-0.03, -0.74, z=0.80, pitch=38, yaw=-4),
+                hand_L=hand(0.46, -0.32, 1.12), hand_R=hand(-0.32, 0.24, 1.12), clav_L=8.0)
+    # Cae sobre la pierna que golpea: paso largo y cadera baja, con peso
+    k17 = stand(hips_pos=Vector((0.0, -0.20, -0.08)), hips=(9, 0, -6), spine=(3, 0, 0), foot_L=foot(0.11, -0.02, z=0.13, pitch=34, toe=-26),
+                foot_R=foot(-0.10, -0.50), hand_L=hand(0.30, -0.14, 0.98), hand_R=hand(-0.28, 0.10, 0.96))
     k23 = stand(hips_pos=Vector((0.0, -0.10, -0.02)), hips=(4, 0, 0), foot_L=foot(0.11, -0.12), foot_R=foot(-0.10, -0.28),
                 hand_L=hand(0.25, 0.0, 0.94), hand_R=hand(-0.25, 0.0, 0.94))
     return [(0, k0), (4, k4), (7, k7), (11, k11), (17, k17), (23, k23)]
@@ -2117,13 +2127,13 @@ def pass_keys():
     """Pase con el interior del pie derecho: contacto en el fotograma 6."""
     k0 = stand(foot_L=foot(0.10, -0.04), foot_R=foot(-0.10, 0.08, z=0.11, pitch=20, toe=-15), hips=(5, 0, 0))
     k3 = stand(hips_pos=Vector((0.03, 0.0, -0.04)), hips=(5, -4, 10), chest=(0, 0, -6), head=(8, 0, 0),
-               foot_L=foot(0.12, -0.10, yaw=8, knee=(0.2, -1, 0)), foot_R=foot(-0.12, 0.20, z=0.22, pitch=10, yaw=-55, knee=(-1, -0.6, 0)),
-               hand_L=hand(0.36, -0.08, 1.05), hand_R=hand(-0.30, 0.10, 1.00))
+               foot_L=foot(0.12, -0.10, yaw=8, knee=(0.2, -1, 0)), foot_R=foot(-0.13, 0.29, z=0.27, pitch=12, yaw=-55, knee=(-1, -0.6, 0)),
+               hand_L=hand(0.40, -0.10, 1.08), hand_R=hand(-0.31, 0.14, 1.01))
     k6 = stand(hips_pos=Vector((0.03, -0.03, -0.04)), hips=(6, -3, -6), chest=(2, 0, -2), head=(12, 0, 0),
                foot_L=foot(0.12, -0.10, yaw=8, knee=(0.2, -1, 0)), foot_R=foot(-0.04, -0.15, z=0.115, pitch=-6, yaw=-62, knee=(-1, -0.6, 0)),
                hand_L=hand(0.36, -0.12, 1.04), hand_R=hand(-0.30, 0.05, 1.00))
     k10 = stand(hips_pos=Vector((0.02, -0.06, -0.03)), hips=(4, -2, -12), chest=(0, 0, -4), head=(10, 0, 0),
-                foot_L=foot(0.12, -0.10, z=0.11, pitch=14, yaw=8, toe=-12), foot_R=foot(-0.03, -0.34, z=0.20, pitch=0, yaw=-48, knee=(-1, -0.6, 0)),
+                foot_L=foot(0.12, -0.10, z=0.11, pitch=14, yaw=8, toe=-12), foot_R=foot(-0.03, -0.44, z=0.25, pitch=0, yaw=-48, knee=(-1, -0.6, 0)),
                 hand_L=hand(0.33, -0.15, 1.00), hand_R=hand(-0.28, 0.08, 0.98))
     k15 = stand(hips_pos=Vector((0.0, -0.10, -0.02)), foot_L=foot(0.11, -0.06, z=0.11, pitch=20, toe=-15), foot_R=foot(-0.09, -0.26))
     k19 = stand(hips_pos=Vector((0.0, -0.08, -0.015)), foot_L=foot(0.11, -0.10), foot_R=foot(-0.10, -0.20))

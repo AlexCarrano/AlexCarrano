@@ -110,7 +110,7 @@ func _ready() -> void:
 	_power.visible = false
 	col.add_child(_power)
 
-	var help := UiKit.label("Esc: pausa y controles", 13, UiKit.DIM, 3)
+	var help := UiKit.label("%s: pausa y controles" % Controls.key_text("pause"), 13, UiKit.DIM, 3)
 	help.position = Vector2(1280 - 170, 720 - 26)
 	add_child(help)
 

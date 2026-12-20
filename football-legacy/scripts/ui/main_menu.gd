@@ -10,7 +10,7 @@ const MODES := [
 	["amistoso", "Partido amistoso", "Un partido suelto contra la CPU. Eliges los dos equipos, el estadio, la hora y la duración, y antes de empezar ajustas la alineación."],
 	["copa", "Copa Legacy", "Dieciséis selecciones en cuatro grupos; los dos primeros pasan a cuartos, luego semifinales y la final, de noche en el Estadio Olímpico Sierra. En las eliminatorias, si hay empate, penaltis. El campeón levanta la copa."],
 	["plantillas", "Plantillas", "Recorre los equipos jugador a jugador, con la cámara alrededor de cada futbolista."],
-	["opciones", "Opciones", "Tipo de cámara, nombres sobre los jugadores, radar y los controles de teclado y mando."],
+	["opciones", "Opciones", "Tipo de cámara, nombres sobre los jugadores y radar. Controles: distribución del teclado y del mando, y cada tecla o botón a tu gusto."],
 	["liga", "Liga (próximamente)", ""],
 	["master", "Master League (próximamente)", ""],
 	["salir", "Salir", "Cierra el juego."],

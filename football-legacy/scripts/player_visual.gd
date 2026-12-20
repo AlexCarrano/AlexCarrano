@@ -393,6 +393,23 @@ func play_kick(strong := true) -> void:
 	var base := "kick_shot" if strong else "kick_pass"
 	_play_contact("%s_%s" % [base, foot_side()], base, 0.13 if strong else 0.11, 0.05)
 
+# Golpeo con preparación (ver _defer_kick en main.gd): la animación arranca desde el principio
+# (apoyo y armado de la pierna) y llega al contacto justo cuando sale el balón, `t` segundos
+# después; la continuación del golpeo va a velocidad normal.
+func play_windup(kind: String, t: float) -> void:
+	var base := "kick_shot" if kind == "shot" or kind == "lob" else "kick_pass"
+	var contact: float = CONTACT[base]
+	play_action("%s_%s" % [base, foot_side()], 0.0, contact / maxf(t, 0.05), t, 0.06)
+
+# Corta la acción en curso (golpeo que no llega a salir).
+func cancel_action() -> void:
+	if not _built:
+		return
+	tree.set("parameters/action/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	tree.set("parameters/action_speed/scale", 1.0)
+	_fast_left = 0.0
+	_action_left = 0.0
+
 func play_header() -> void:
 	_play_contact("header", "header", 0.16, 0.08)
 

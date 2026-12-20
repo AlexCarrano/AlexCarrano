@@ -52,6 +52,8 @@ var launch_grace := 0.0  # tras un golpeo, nadie puede controlar el balón duran
 var throw_grace := 0.0  # el saque de banda sale desde detrás de la línea: no es fuera hasta que entra
 var charge_action := ""
 var ball_spin := 0.0  # giro lateral del balón en el aire (positivo: se va hacia la derecha de su marcha)
+var pending_kick := {}  # golpeo en preparación (apoyo y armado de la pierna): {p, fn, t, aim}
+var kick_animated := false  # el golpeo que sale ahora ya tiene su animación en marcha
 var queued_kick: Array = []  # golpeo pedido con el balón lejos del pie: [acción, potencia, dirección, tiempo]
 var lob_check := Vector3.INF  # autotest: dónde debía caer el último balón alto, para medir el error
 var lob_airborne := false
@@ -103,6 +105,7 @@ var menu_angle := 0.6
 
 func _ready() -> void:
 	rng.randomize()
+	Controls.load_and_apply()
 	all_teams = RosterDatabase.load_teams()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--stadium="):
@@ -206,6 +209,8 @@ func _physics_process(delta: float) -> void:
 	launch_grace = maxf(0.0, launch_grace - delta)
 	throw_grace = maxf(0.0, throw_grace - delta)
 	input_guard = maxf(0.0, input_guard - delta)
+	if phase != Phase.PLAY and not pending_kick.is_empty():
+		_cancel_pending_kick()
 	if ball_owner != null and phase == Phase.PLAY:
 		(match_stats["poss"] as Array)[ball_owner.team] += delta
 	match phase:
@@ -213,6 +218,7 @@ func _physics_process(delta: float) -> void:
 			clock += delta
 			_update_human(delta, true)
 			_update_ai(delta)
+			_update_pending_kick(delta)
 			_update_possession(delta)
 			if ball_owner != null:
 				_carry_ball(delta)
@@ -770,7 +776,7 @@ func _carry_ball(delta: float) -> void:
 	var speed := _flat(p.velocity).length()
 	var held := _ball_in_hands(p)
 	var reach := 0.5 + clampf(speed / 10.0, 0.0, 1.0) * 0.25
-	var waiting_kick := not queued_kick.is_empty() and p == selected
+	var waiting_kick := (not queued_kick.is_empty() and p == selected) or _winding_up(p)
 	if not held and not taker_locked and not waiting_kick and speed > p.run_speed() * 1.04:
 		var drib := p.data.dribbling / 100.0
 		var period := lerpf(0.8, 0.6, drib)
@@ -918,14 +924,64 @@ func _launch(p: Footballer, vel: Vector3, kind := "pass", spin := 0.0) -> void:
 		p.visual.play_throw()
 	elif kind == "header":
 		p.visual.play_header()
-	else:
+	elif not kick_animated:
 		p.visual.play_kick(kind != "pass")
 	last_touch_team = p.team
 	last_kicker = p
 
+# Tiempo de vuelo de un pase alto (más tenso pasaría rozando las cabezas).
+func _lob_time(dist: float) -> float:
+	return 0.6 + dist * 0.022
+
+# Golpeo con preparación: antes de que salga el balón el jugador planta el pie de apoyo y arma la
+# pierna (más en un tiro fuerte). Mientras tanto frena, se orienta hacia donde va a golpear y
+# se le puede quitar el balón. Al primer toque o en el saque de banda no hay preparación.
+# Devuelve true si el golpeo queda preparado (`fn` lo hará en el momento del contacto).
+const WINDUP := {"pass": 0.12, "lob": 0.17, "shot": 0.15}
+
+func _defer_kick(p: Footballer, kind: String, aim: Vector3, power: float, fn: Callable) -> bool:
+	if kick_animated or ball_owner != p or (taker_locked and restart_kind == Restart.THROW_IN):
+		return false
+	if not pending_kick.is_empty():
+		return true  # ya está armando otro golpeo
+	var t: float = WINDUP[kind] + (power * 0.1 if kind == "shot" else 0.0)
+	pending_kick = {"p": p, "fn": fn, "t": t, "aim": aim}
+	p.visual.play_windup(kind, t)
+	return true
+
+func _update_pending_kick(delta: float) -> void:
+	if pending_kick.is_empty():
+		return
+	var p: Footballer = pending_kick["p"]
+	if ball_owner != p:
+		_cancel_pending_kick()  # le han quitado el balón mientras armaba la pierna
+		return
+	var to := _flat((pending_kick["aim"] as Vector3) - p.global_position)
+	if to.length() > 0.3:
+		p.rotation.y = rotate_toward(p.rotation.y, atan2(to.x, to.z), delta * 14.0)
+	pending_kick["t"] = float(pending_kick["t"]) - delta
+	if float(pending_kick["t"]) > 0.0:
+		return
+	var fn: Callable = pending_kick["fn"]
+	pending_kick = {}
+	kick_animated = true
+	fn.call()
+	kick_animated = false
+
+func _cancel_pending_kick() -> void:
+	var p: Footballer = pending_kick["p"]
+	pending_kick = {}
+	if is_instance_valid(p):
+		p.visual.cancel_action()
+
+func _winding_up(p: Footballer) -> bool:
+	return not pending_kick.is_empty() and pending_kick["p"] == p
+
 # ---------------------------------------------------------------- acciones
 
 func _shoot(p: Footballer, power: float, aim_z: float) -> void:
+	if _defer_kick(p, "shot", Vector3(HALF_L * attack_dir(p.team), 0.0, aim_z), power, _shoot.bind(p, power, aim_z)):
+		return
 	_stat("tiro")
 	stadium.on_chance(p.team)
 	var d := attack_dir(p.team)
@@ -943,7 +999,7 @@ func _shoot(p: Footballer, power: float, aim_z: float) -> void:
 		(match_stats["shots"] as Array)[p.team] += 1
 		if absf(target.z) < GOAL_HALF_W - 0.1 and h_target < GOAL_H - 0.1:
 			(match_stats["on_target"] as Array)[p.team] += 1
-	var speed := lerpf(15.0, 31.0, power) * (0.86 + acc * 0.18)
+	var speed := lerpf(17.5, 32.0, power) * (0.86 + acc * 0.18)
 	var dir := _flat(target - bp)
 	var dist := maxf(dir.length(), 1.0)
 	dir /= dist
@@ -953,13 +1009,17 @@ func _shoot(p: Footballer, power: float, aim_z: float) -> void:
 	_launch(p, dir * speed + Vector3.UP * vy, "shot", rng.randf_range(-1.0, 1.0) * power * 0.7)
 
 func _pass_to(p: Footballer, target: Footballer, lofted: bool, power := 0.5) -> void:
+	if _defer_kick(p, "lob" if lofted else "pass", target.global_position, power, _pass_to.bind(p, target, lofted, power)):
+		return
 	var bp := ball.global_position
 	var dist := _hdist(bp, target.global_position)
-	var lead_time := dist / 15.0 if not lofted else 0.6 + dist * 0.022
+	var lead_time := dist / 19.0 if not lofted else _lob_time(dist)
 	var dest := target.global_position + _flat(target.velocity) * lead_time * 0.8
 	_pass_to_point(p, dest, lofted, power)
 
 func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5, through := false) -> void:
+	if _defer_kick(p, "lob" if lofted else "pass", dest, power, _pass_to_point.bind(p, dest, lofted, power, through)):
+		return
 	_stat("pase_alto" if lofted else ("pase_hueco" if through else "pase"))
 	var bp := ball.global_position
 	var to := _flat(dest - bp)
@@ -970,7 +1030,7 @@ func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5, th
 	var dev := (100.0 - p.data.passing) * 0.0022 * (1.0 + pressure) * (1.0 + (1.0 - p.stamina) * 0.5) + 0.01
 	dir = dir.rotated(Vector3.UP, rng.randf_range(-dev, dev))
 	if lofted:
-		var t := 0.6 + dist * 0.022
+		var t := _lob_time(dist)
 		var land := Vector3(bp.x, 0.0, bp.z) + dir * dist
 		var spin := _cross_spin(p, bp, land)
 		_launch(p, _lob_velocity(bp, land, t, spin), "lob", spin)
@@ -979,13 +1039,16 @@ func _pass_to_point(p: Footballer, dest: Vector3, lofted: bool, power := 0.5, th
 		if absf(spin) > 0.0:
 			_stat("centro_con_efecto")
 	else:
-		# Pase raso: llega con 4,5-10 m/s según lo cargado; al hueco, más suave para que no se vaya.
-		var arrive := lerpf(2.5, 5.0, power) if through else lerpf(4.5, 10.0, power)
+		# Pase raso: sale tenso y llega con 8,5-15 m/s según lo cargado; al hueco, más suave para
+		# que no se le vaya al compañero.
+		var arrive := lerpf(4.0, 7.5, power) if through else lerpf(8.5, 15.0, power)
 		var speed := _ground_speed_for(dist, arrive)
 		_launch(p, dir * speed, "pass")
 
 # Pase al hueco: al espacio por delante del compañero, para que lo alcance en carrera.
 func _through_pass(p: Footballer, target: Footballer, power: float) -> void:
+	if _defer_kick(p, "pass", target.global_position, power, _through_pass.bind(p, target, power)):
+		return
 	var d := attack_dir(p.team)
 	var run_dir := Vector3(d, 0.0, 0.0)
 	var tv := _flat(target.velocity)
@@ -1114,9 +1177,14 @@ func _header(p: Footballer) -> void:
 
 # ---------------------------------------------------------------- control humano
 
+# Dirección pedida, con zona muerta circular (el stick no se engancha a los ejes). Con el stick,
+# a partir del 70 % del recorrido ya se va a la velocidad completa; con menos, se camina.
 func _input_vector() -> Vector3:
-	var v := Vector3(Input.get_axis("move_left", "move_right"), 0.0, Input.get_axis("move_up", "move_down"))
-	return v.normalized() if v.length() > 1.0 else v
+	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var m := v.length()
+	if m < 0.001:
+		return Vector3.ZERO
+	return Vector3(v.x, 0.0, v.y) / m * minf(1.0, m / 0.7)
 
 func _select(p: Footballer) -> void:
 	if p == null or p.team != human_team:
@@ -1142,6 +1210,9 @@ func _update_human(delta: float, allow_actions: bool) -> void:
 	if allow_actions and Input.is_action_just_pressed("switch_player") and not has_ball:
 		_switch_to_closest()
 	var p := selected
+	if _winding_up(p):
+		p.steer(Vector3.ZERO, 30.0, delta, ball.global_position)  # pie de apoyo: frena para golpear
+		return
 	var input := _input_vector()
 	var sprint := Input.is_action_pressed("sprint")
 	var speed := p.sprint_speed() if sprint else p.run_speed()
@@ -1334,6 +1405,9 @@ func _ai_move_to(p: Footballer, target: Vector3, urgent: bool, delta: float) -> 
 	p.steer(desired, 26.0, delta, ball.global_position)
 
 func _ai_with_ball(p: Footballer, delta: float) -> void:
+	if _winding_up(p):
+		p.steer(Vector3.ZERO, 30.0, delta)
+		return
 	var d := attack_dir(p.team)
 	if taker_locked or p.is_goalkeeper():
 		p.steer(Vector3.ZERO, 30.0, delta)
@@ -1525,6 +1599,9 @@ func _update_possession(delta: float) -> void:
 			last_touch_team = best.team
 			return
 	var from_rival := last_touch_team != best.team
+	if not best.is_goalkeeper() and bspeed > 7.0:
+		# Controlar un balón que llega con fuerza frena un momento (menos cuanto mejor regatea).
+		best.control_timer = minf(0.28, (bspeed - 7.0) * 0.022) * lerpf(1.25, 0.7, best.data.dribbling / 100.0)
 	_give_ball(best, false)
 	if best.is_goalkeeper() and from_rival and _in_own_box(best.team, bp):
 		# Lo bloca con las manos: lo sujeta un momento antes de sacar.
@@ -2215,7 +2292,7 @@ func _ui_shot(which: String) -> void:
 			for a in OS.get_cmdline_user_args():
 				if a.begins_with("--at="):
 					wait = float(a.substr(5))
-		"resultado", "pausa", "partido":
+		"resultado", "pausa", "pausa_controles", "partido":
 			human_team = 0
 			_start_match(0, 1)
 			intro_time = 0.0
@@ -2231,8 +2308,10 @@ func _ui_shot(which: String) -> void:
 				phase = Phase.FULLTIME
 				_stop_all_players()
 				_show_fulltime()
-			elif which == "pausa":
+			elif which.begins_with("pausa"):
 				_open_pause()
+				if which == "pausa_controles":
+					pause_menu._toggle_controls()
 	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(shot_path)

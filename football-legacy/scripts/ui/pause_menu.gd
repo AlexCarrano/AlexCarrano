@@ -8,17 +8,6 @@ signal lineup
 signal camera_changed(kind: int)
 signal quit_match
 
-const CONTROLS := [
-	["Mover", "WASD / flechas", "Stick izquierdo / cruceta"],
-	["Esprintar", "Mayús", "RB / RT"],
-	["Pase raso / presionar", "E", "A"],
-	["Pase al hueco", "R", "Y"],
-	["Pase alto / centro", "Q", "B"],
-	["Tiro (mantén = potencia) / entrada", "Espacio", "X"],
-	["Cambiar de jugador", "Tab", "LB"],
-	["Pausa", "Esc", "Start"],
-]
-
 var camera_kind := 1
 var score_text := ""
 var _main: VBoxContainer
@@ -61,7 +50,7 @@ func _ready() -> void:
 	_controls.add_child(grid)
 	for h: String in ["Acción", "Teclado", "Mando"]:
 		grid.add_child(UiKit.label(h, 16, UiKit.ACCENT))
-	for row: Array in CONTROLS:
+	for row: Array in Controls.table():
 		for k in 3:
 			grid.add_child(UiKit.label(str(row[k]), 16, UiKit.TEXT if k == 0 else UiKit.DIM))
 	_controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)

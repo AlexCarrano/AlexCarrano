@@ -13,22 +13,34 @@ Juego de fútbol 3D original centrado en el ritmo clásico: control preciso, pas
    - **Partido amistoso**: eliges los dos equipos (con su escudo y sus medias de ataque, medio y defensa), la dificultad, la duración, el estadio, la hora y la cámara. El estadio de fondo cambia al momento. Después ajustas la alineación.
    - **Copa Legacy**: dieciséis selecciones en cuatro grupos, cuartos, semifinales y final (ver más abajo).
    - **Plantillas**: el visor de jugadores.
-   - **Opciones**: cámara, nombre sobre el jugador, radar y tabla de controles.
+   - **Opciones**: cámara, nombre sobre el jugador, radar y controles (distribución de teclado y mando, y reasignación de cada acción).
    - «Liga» y «Master League» aparecen como próximamente.
 
 ## Controles
+Distribución por defecto: una mano en las flechas y la otra en S, D, A y W.
+
+![Opciones: controles](docs/controles.jpg)
+
 | Teclado | Mando | Con balón | Sin balón (defendiendo) |
 |---|---|---|---|
-| WASD / Flechas | Stick izquierdo / cruceta | Conducir | Moverse |
-| Mayús | RB / RT | Esprintar: el balón se adelanta a toques | Esprintar |
-| Espacio | X | Tiro: mantén para cargar potencia y apunta con la dirección | Entrada |
-| E | A | Pase raso al compañero en la dirección indicada | Mantener: presión al poseedor |
-| R | Y | Pase al hueco, por delante del compañero | — |
-| Q | B | Pase alto / centro | — |
-| Tab | LB | — | Cambiar al jugador más cercano al balón |
+| Flechas | Stick izquierdo / cruceta | Conducir | Moverse |
+| S | A | Pase raso al compañero en la dirección indicada | Mantener: presión al poseedor |
+| D | X | Tiro: mantén para cargar potencia y apunta con la dirección | Entrada |
+| W | Y | Pase al hueco, por delante del compañero | — |
+| A | B | Pase alto / centro | — |
+| Espacio | RB / RT | Esprintar: el balón se adelanta a toques | Esprintar |
+| Q | LB / LT | — | Cambiar al jugador más cercano al balón |
 | Esc | Start | Pausa | Pausa |
 
-Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecla se golpea al primer toque. Si lo sueltas cuando el balón va por delante tras un toque largo, el golpeo sale en cuanto el jugador lo alcanza. Los botones del mando siguen la distribución habitual de los mandos tipo Xbox; no se han probado con un mando físico.
+En **Opciones → Controles** se elige otra distribución de teclado (WASD + J K L I, o la clásica E, R, Q, Espacio con Mayús para esprintar) o de mando (tiro en X o en B), la zona muerta del stick, y se puede reasignar cada acción: pulsa la casilla y después la tecla o el botón nuevo; si ya lo usaba otra acción, se intercambian. La configuración se guarda (`user://controles.cfg`) y «Restablecer» vuelve a la de fábrica. Con un mando tipo PlayStation los botones se muestran con sus nombres (Cruz, Círculo…). Los mandos no se han probado con un mando físico.
+
+Puedes cargar el tiro o el pase antes de que llegue el balón: al soltar la tecla se golpea al primer toque. Si lo sueltas cuando el balón va por delante tras un toque largo, el golpeo sale en cuanto el jugador lo alcanza.
+
+### Sensación de juego
+- **Golpeo con preparación**: con el balón controlado, el jugador planta el pie de apoyo y arma la pierna antes del contacto (unos 0,12 s en un pase, 0,17 s en un pase alto y entre 0,15 y 0,25 s en un tiro, según la potencia). Mientras tanto frena, se orienta hacia el objetivo y se le puede quitar el balón. Al primer toque no hay preparación.
+- **Pases tensos**: el pase raso sale fuerte y llega al compañero a 8,5-15 m/s según lo cargado; los tiros salen a 17,5-32 m/s.
+- **Movimiento con peso**: los jugadores arrancan despacio, frenan en seco y a toda velocidad no pueden girar de golpe. Cada giro cuesta velocidad y, para darse la vuelta, primero frenan. El cuerpo gira a ritmo constante.
+- **Control**: recibir un balón fuerte frena al receptor un instante (menos cuanto mejor regateador).
 
 En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cámara, ver los controles o abandonar el partido.
 
@@ -84,7 +96,7 @@ En la pausa puedes seguir, cambiar la alineación y el sistema, cambiar la cáma
 ### Apartado visual
 ![Primer plano de un gol](docs/captura-gol.jpg)
 
-- **Futbolista con esqueleto** (38 huesos) generado por script en Blender y exportado a GLB. Las proporciones son compactas y robustas: piernas y cuello más cortos, tronco, hombros y caderas más anchos, miembros más gruesos y cabeza algo mayor. La malla mide 1,70 m. Cada jugador conserva su estatura relativa: la ficha de 1,80 m equivale a la malla base.
+- **Futbolista con esqueleto** (38 huesos) generado por script en Blender y exportado a GLB. Las proporciones son compactas y robustas: piernas y cuello más cortos, tronco cuadrado (hombros anchos, cintura poco entallada y sección más rectangular que ovalada), caderas más anchas, miembros más gruesos y cabeza algo mayor. Los golpeos tienen un armado amplio y una continuación alta, y la carrera se hunde y rebota más, con los brazos bombeando. La malla mide 1,70 m. Cada jugador conserva su estatura relativa: la ficha de 1,80 m equivale a la malla base.
 - **Cabeza realista** basada en la malla de dominio público (CC0) *Human Base Meshes* de Blender Studio, encajada en el cuello del cuerpo y con ojos propios. Tiene 11 rasgos ajustables (formas clave): nariz grande, chata o fina; mandíbula ancha; mentón marcado; pómulos altos; cejas prominentes; cara alargada o redonda; labios gruesos y orejas grandes. Hay 6 tonos de piel y 5 colores de ojos.
 - **Rostros genéricos y estables**: el aspecto se deriva del nombre del jugador, así que siempre sale igual, y no reproduce la imagen de personas reales. Cada dato puede fijarse en el JSON (ver abajo).
 - **Pelo**: 8 peinados (corto, peinado, rapado, rizado, cresta, melena, coleta, calvo) y 4 tipos de vello facial (barba corta, barba, perilla, bigote) con el borde fundido con la piel. Hay 6 colores de pelo.

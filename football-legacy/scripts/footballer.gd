@@ -22,6 +22,7 @@ var stamina := 1.0  # 1 = fresco; baja al correr y sobre todo al esprintar, y se
 var fatigue_scale := 1.0  # 180 s / duración de la parte: el desgaste por partido no depende de la duración elegida
 var touch_timer := 0.0  # conducción al esprint: fase del toque actual (0 = el pie toca el balón, 1 = el siguiente)
 var touch_lead := 0.6  # distancia actual del balón por delante del jugador al conducir
+var control_timer := 0.0  # recibiendo un balón con fuerza: el control le frena un momento
 
 # `kit`: diccionario de equipación ya resuelto para este jugador (de campo o portero),
 # ver _make_kits() en main.gd.
@@ -65,18 +66,49 @@ func sprint_speed() -> float:
 func tick(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
 	stun_timer = maxf(0.0, stun_timer - delta)
+	control_timer = maxf(0.0, control_timer - delta)
 	if tackle_timer > 0.0:
 		tackle_timer = maxf(0.0, tackle_timer - delta)
 		if tackle_timer == 0.0:
 			tackle_resolved = false
 
-# Acelera hacia la velocidad deseada (inercia) y orienta el cuerpo.
+# Movimiento con peso: arranca despacio (como mucho PUSH m/s²), frena antes de lo que arranca y
+# a toda velocidad no puede cambiar de dirección de golpe: la dirección gira a un ritmo que baja
+# con la velocidad y cada giro cuesta velocidad. Para darse la vuelta primero planta el pie y
+# frena. `accel` sigue siendo el límite de quien lo mueve (hay celebraciones a paso tranquilo).
+const PUSH := 15.0
+const PUSH_GK := 24.0
+const BRAKE := 34.0
+
 func steer(desired: Vector3, accel: float, delta: float, look_at_point: Variant = null) -> void:
 	if stun_timer > 0.0:
 		desired = Vector3.ZERO
 		accel = 14.0
 	desired.y = 0.0
-	var horizontal := Vector3(velocity.x, 0.0, velocity.z).move_toward(desired, accel * delta)
+	if control_timer > 0.0:
+		desired *= 0.45  # controlando el balón que le llega: casi parado
+	var cur := Vector3(velocity.x, 0.0, velocity.z)
+	var horizontal: Vector3
+	if tackle_timer > 0.0:
+		horizontal = cur.move_toward(desired, accel * delta)  # la entrada es un impulso
+	else:
+		var push := minf(accel, PUSH_GK if is_goalkeeper() else PUSH)
+		var brake := minf(accel * 1.2, BRAKE)
+		var cs := cur.length()
+		var ds := desired.length()
+		if cs < 1.0 or ds < 0.1:
+			horizontal = cur.move_toward(desired, (brake if ds < cs else push) * delta)
+		else:
+			var cdir := cur / cs
+			var ang := cdir.signed_angle_to(desired / ds, Vector3.UP)
+			var target_speed := ds
+			if absf(ang) > 1.75 and cs > 3.5:
+				target_speed = 0.0  # cambio de sentido: frena en seco antes de girar
+			var max_turn := lerpf(13.0, 3.6, clampf((cs - 2.0) / 6.5, 0.0, 1.0)) * delta
+			var turn := clampf(ang, -max_turn, max_turn)
+			var ns := move_toward(cs, target_speed, (brake if target_speed < cs else push) * delta)
+			ns = maxf(0.0, ns - absf(turn) * cs * 0.35)
+			horizontal = cdir.rotated(Vector3.UP, turn) * ns
 	velocity = horizontal
 	_spend_stamina(horizontal.length(), delta)
 	move_and_slide()
@@ -88,8 +120,9 @@ func steer(desired: Vector3, accel: float, delta: float, look_at_point: Variant 
 		face_dir = (look_at_point as Vector3) - global_position
 		face_dir.y = 0.0
 	if face_dir.length() > 0.05:
-		var turn_rate := 9.0 if horizontal.length() > 7.0 else 13.0
-		rotation.y = lerp_angle(rotation.y, atan2(face_dir.x, face_dir.z), minf(1.0, delta * turn_rate))
+		# Gira el cuerpo a ritmo constante (sin el frenado suave final): giros secos.
+		var turn_rate := 7.5 if horizontal.length() > 6.0 else 11.0
+		rotation.y = rotate_toward(rotation.y, atan2(face_dir.x, face_dir.z), delta * turn_rate)
 
 # Correr gasta energía y esprintar, el triple (menos cuanto mejor físico); andar o estar
 # parado apenas la recupera, así que el cansancio se acumula a lo largo del partido: al
