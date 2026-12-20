@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ddhbw8sb6swxu"
+path="res://.godot/imported/digits.png-7c0b4b4b5a31a1eb2a1d1fa9fa209a51.image"
+
+[deps]
+
+source_file="res://assets/kits/digits.png"
+dest_files=["res://.godot/imported/digits.png-7c0b4b4b5a31a1eb2a1d1fa9fa209a51.image"]
+
+[params]
+

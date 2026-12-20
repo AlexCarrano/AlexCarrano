@@ -1,0 +1,1650 @@
+{
+ "data_version": "1.0",
+ "note": "Selecciones con jugadores inventados (tools/make_nations.py). Cualquier parecido con personas reales es casualidad. Colores nacionales; sin escudos de federación.",
+ "teams": [
+  {
+   "id": "brasil",
+   "name": "Brasil",
+   "short": "BRA",
+   "country": "Brasil",
+   "flag": "brasil",
+   "primary_color": "#F2CC1D",
+   "secondary_color": "#1C9A4C",
+   "formation": "4-2-3-1",
+   "kit": {
+    "shorts_color": "#1F4FA0",
+    "socks_color": "#FFFFFF",
+    "trim_color": "#1C9A4C",
+    "number_color": "#1F4FA0"
+   },
+   "players": [
+    {
+     "name": "Júlio Valadares",
+     "number": 1,
+     "position": "GK",
+     "rating": 85,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Igor Duarte",
+     "number": 2,
+     "position": "RB",
+     "rating": 85,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Cauã Monteiro",
+     "number": 4,
+     "position": "CB",
+     "rating": 81,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Lucas Dias",
+     "number": 5,
+     "position": "CB",
+     "rating": 86,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Yuri Coelho",
+     "number": 3,
+     "position": "LB",
+     "rating": 85,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Otávio Siqueira",
+     "number": 6,
+     "position": "DM",
+     "rating": 87,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Rafael Matos",
+     "number": 8,
+     "position": "CM",
+     "rating": 81,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Ramon Medeiros",
+     "number": 7,
+     "position": "RW",
+     "rating": 85,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Vítor Peixoto",
+     "number": 10,
+     "position": "AM",
+     "rating": 85,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Leandro Cardoso",
+     "number": 11,
+     "position": "LW",
+     "rating": 80,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Gustavo Rezende",
+     "number": 9,
+     "position": "ST",
+     "rating": 86,
+     "look": {
+      "skin": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "alemania",
+   "name": "Alemania",
+   "short": "ALE",
+   "country": "Alemania",
+   "flag": "alemania",
+   "primary_color": "#F4F4F2",
+   "secondary_color": "#151515",
+   "formation": "4-2-3-1",
+   "kit": {
+    "shorts_color": "#151515",
+    "socks_color": "#F4F4F2",
+    "trim_color": "#151515"
+   },
+   "players": [
+    {
+     "name": "Dennis Hoffmann",
+     "number": 1,
+     "position": "GK",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Sven Walter",
+     "number": 2,
+     "position": "RB",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Matthias Roth",
+     "number": 4,
+     "position": "CB",
+     "rating": 81,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Stefan Schröder",
+     "number": 5,
+     "position": "CB",
+     "rating": 79,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Nils Peters",
+     "number": 3,
+     "position": "LB",
+     "rating": 82,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Markus Scholz",
+     "number": 6,
+     "position": "DM",
+     "rating": 81,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Sebastian Böhm",
+     "number": 8,
+     "position": "CM",
+     "rating": 91,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Lennart Mayer",
+     "number": 7,
+     "position": "RW",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Ole Zimmermann",
+     "number": 10,
+     "position": "AM",
+     "rating": 83,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Tobias Günther",
+     "number": 11,
+     "position": "LW",
+     "rating": 84,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Torben Winter",
+     "number": 9,
+     "position": "ST",
+     "rating": 81,
+     "look": {
+      "skin": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "espana",
+   "name": "España",
+   "short": "ESP",
+   "country": "España",
+   "flag": "espana",
+   "primary_color": "#C8102E",
+   "secondary_color": "#F1BF00",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#1B2A5A",
+    "socks_color": "#1B2A5A",
+    "trim_color": "#F1BF00",
+    "number_color": "#F1BF00"
+   },
+   "players": [
+    {
+     "name": "Enrique Crespo",
+     "number": 1,
+     "position": "GK",
+     "rating": 84,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Hugo Morales",
+     "number": 2,
+     "position": "RB",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Alejandro Cabrera",
+     "number": 4,
+     "position": "CB",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Gonzalo Serrano",
+     "number": 5,
+     "position": "CB",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Ignacio Montero",
+     "number": 3,
+     "position": "LB",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Adrián Pascual",
+     "number": 6,
+     "position": "DM",
+     "rating": 86,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Óscar Arias",
+     "number": 8,
+     "position": "CM",
+     "rating": 83,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Nicolás Peña",
+     "number": 14,
+     "position": "CM",
+     "rating": 86,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Samuel Calvo",
+     "number": 7,
+     "position": "RW",
+     "rating": 80,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Manuel Ortega",
+     "number": 11,
+     "position": "LW",
+     "rating": 82,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Héctor Medina",
+     "number": 9,
+     "position": "ST",
+     "rating": 81,
+     "look": {
+      "skin": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "inglaterra",
+   "name": "Inglaterra",
+   "short": "ING",
+   "country": "Inglaterra",
+   "flag": "inglaterra",
+   "primary_color": "#F5F5F5",
+   "secondary_color": "#1B2A5A",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#1B2A5A",
+    "socks_color": "#F5F5F5",
+    "trim_color": "#C8102E"
+   },
+   "players": [
+    {
+     "name": "Toby Russell",
+     "number": 1,
+     "position": "GK",
+     "rating": 85,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Josh Nash",
+     "number": 2,
+     "position": "RB",
+     "rating": 84,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Callum Roberts",
+     "number": 4,
+     "position": "CB",
+     "rating": 86,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Joe Stewart",
+     "number": 5,
+     "position": "CB",
+     "rating": 79,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "George Kemp",
+     "number": 3,
+     "position": "LB",
+     "rating": 79,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Connor Fisher",
+     "number": 6,
+     "position": "DM",
+     "rating": 85,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Tom Cross",
+     "number": 8,
+     "position": "CM",
+     "rating": 79,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Freddie Wood",
+     "number": 14,
+     "position": "CM",
+     "rating": 83,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Elliot Grant",
+     "number": 7,
+     "position": "RW",
+     "rating": 83,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Liam Knight",
+     "number": 11,
+     "position": "LW",
+     "rating": 92,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Sam Allen",
+     "number": 9,
+     "position": "ST",
+     "rating": 81,
+     "look": {
+      "skin": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "portugal",
+   "name": "Portugal",
+   "short": "POR",
+   "country": "Portugal",
+   "flag": "portugal",
+   "primary_color": "#A6192E",
+   "secondary_color": "#046A38",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#046A38",
+    "socks_color": "#A6192E",
+    "trim_color": "#E8B923",
+    "number_color": "#E8B923"
+   },
+   "players": [
+    {
+     "name": "Daniel Cardoso",
+     "number": 1,
+     "position": "GK",
+     "rating": 80,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Martim Barros",
+     "number": 2,
+     "position": "RB",
+     "rating": 83,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Fábio Pires",
+     "number": 4,
+     "position": "CB",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Francisco Monteiro",
+     "number": 5,
+     "position": "CB",
+     "rating": 84,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Filipe Antunes",
+     "number": 3,
+     "position": "LB",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Hélder Loureiro",
+     "number": 6,
+     "position": "DM",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Gil Raposo",
+     "number": 8,
+     "position": "CM",
+     "rating": 87,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Tiago Matos",
+     "number": 14,
+     "position": "CM",
+     "rating": 79,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Rodrigo Almeida",
+     "number": 7,
+     "position": "RW",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Vasco Soares",
+     "number": 11,
+     "position": "LW",
+     "rating": 83,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Afonso Amaral",
+     "number": 9,
+     "position": "ST",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "paises_bajos",
+   "name": "Países Bajos",
+   "short": "PBA",
+   "country": "Países Bajos",
+   "flag": "paises_bajos",
+   "primary_color": "#F36C21",
+   "secondary_color": "#1B1B1B",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#1B1B1B",
+    "socks_color": "#F36C21",
+    "trim_color": "#1B1B1B"
+   },
+   "players": [
+    {
+     "name": "Stijn van der Heijden",
+     "number": 1,
+     "position": "GK",
+     "rating": 79,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Bram van der Linden",
+     "number": 2,
+     "position": "RB",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Wessel van Vliet",
+     "number": 4,
+     "position": "CB",
+     "rating": 77,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Maarten Jansen",
+     "number": 5,
+     "position": "CB",
+     "rating": 81,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Siem van den Berg",
+     "number": 3,
+     "position": "LB",
+     "rating": 79,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Pim Dekker",
+     "number": 6,
+     "position": "DM",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Jelle van Leeuwen",
+     "number": 8,
+     "position": "CM",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Floris Jacobs",
+     "number": 14,
+     "position": "CM",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Joost Koster",
+     "number": 7,
+     "position": "RW",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Thijs Meijer",
+     "number": 11,
+     "position": "LW",
+     "rating": 89,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Mees Hendriks",
+     "number": 9,
+     "position": "ST",
+     "rating": 77,
+     "look": {
+      "skin": 4
+     }
+    }
+   ]
+  },
+  {
+   "id": "italia",
+   "name": "Italia",
+   "short": "ITA",
+   "country": "Italia",
+   "flag": "italia",
+   "primary_color": "#1E5BC6",
+   "secondary_color": "#FFFFFF",
+   "formation": "3-5-2",
+   "kit": {
+    "shorts_color": "#FFFFFF",
+    "socks_color": "#1E5BC6",
+    "trim_color": "#FFFFFF"
+   },
+   "players": [
+    {
+     "name": "Matteo Bianco",
+     "number": 1,
+     "position": "GK",
+     "rating": 77,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Vincenzo Martini",
+     "number": 4,
+     "position": "CB",
+     "rating": 76,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Nicola Greco",
+     "number": 5,
+     "position": "CB",
+     "rating": 77,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Massimo Rizzi",
+     "number": 6,
+     "position": "CB",
+     "rating": 77,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Antonio Ferraro",
+     "number": 7,
+     "position": "RM",
+     "rating": 83,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Stefano Morelli",
+     "number": 20,
+     "position": "DM",
+     "rating": 76,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Pietro Valentini",
+     "number": 8,
+     "position": "CM",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Marco Sanna",
+     "number": 14,
+     "position": "CM",
+     "rating": 77,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Mattia De Santis",
+     "number": 11,
+     "position": "LM",
+     "rating": 77,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Raffaele Palmieri",
+     "number": 9,
+     "position": "ST",
+     "rating": 76,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Michele Russo",
+     "number": 10,
+     "position": "ST",
+     "rating": 87,
+     "look": {
+      "skin": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "croacia",
+   "name": "Croacia",
+   "short": "CRO",
+   "country": "Croacia",
+   "flag": "croacia",
+   "primary_color": "#D52B1E",
+   "secondary_color": "#FFFFFF",
+   "formation": "4-3-3",
+   "kit": {
+    "pattern": "checks",
+    "stripes": 5,
+    "shorts_color": "#FFFFFF",
+    "socks_color": "#1E3A8A",
+    "trim_color": "#1E3A8A",
+    "number_color": "#1E3A8A"
+   },
+   "players": [
+    {
+     "name": "Toni Bubalo",
+     "number": 1,
+     "position": "GK",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Mateo Zorić",
+     "number": 2,
+     "position": "RB",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Antonio Tomić",
+     "number": 4,
+     "position": "CB",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Kristijan Ćosić",
+     "number": 5,
+     "position": "CB",
+     "rating": 79,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Igor Klarić",
+     "number": 3,
+     "position": "LB",
+     "rating": 83,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Dino Bošnjak",
+     "number": 6,
+     "position": "DM",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Stipe Marušić",
+     "number": 8,
+     "position": "CM",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Duje Vidović",
+     "number": 14,
+     "position": "CM",
+     "rating": 79,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Matija Kolar",
+     "number": 7,
+     "position": "RW",
+     "rating": 78,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Hrvoje Marković",
+     "number": 11,
+     "position": "LW",
+     "rating": 76,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Karlo Mikulić",
+     "number": 9,
+     "position": "ST",
+     "rating": 84,
+     "look": {
+      "skin": 1
+     }
+    }
+   ]
+  },
+  {
+   "id": "uruguay",
+   "name": "Uruguay",
+   "short": "URU",
+   "country": "Uruguay",
+   "flag": "uruguay",
+   "primary_color": "#7CB9E8",
+   "secondary_color": "#FFFFFF",
+   "formation": "4-4-2",
+   "kit": {
+    "shorts_color": "#111111",
+    "socks_color": "#111111",
+    "trim_color": "#111111",
+    "number_color": "#111111"
+   },
+   "players": [
+    {
+     "name": "Rodrigo Píriz",
+     "number": 1,
+     "position": "GK",
+     "rating": 78,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Martín Benítez",
+     "number": 2,
+     "position": "RB",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Mauricio Sarasola",
+     "number": 4,
+     "position": "CB",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Gastón Nieves",
+     "number": 5,
+     "position": "CB",
+     "rating": 78,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Leandro Curbelo",
+     "number": 3,
+     "position": "LB",
+     "rating": 76,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Facundo Techera",
+     "number": 7,
+     "position": "RM",
+     "rating": 80,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Santiago Medina",
+     "number": 8,
+     "position": "CM",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Valentín Rivero",
+     "number": 14,
+     "position": "CM",
+     "rating": 78,
+     "look": {
+      "skin": 0
+     }
+    },
+    {
+     "name": "Matías González",
+     "number": 11,
+     "position": "LM",
+     "rating": 80,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Nicolás Fagúndez",
+     "number": 9,
+     "position": "ST",
+     "rating": 76,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Ignacio Morales",
+     "number": 10,
+     "position": "ST",
+     "rating": 82,
+     "look": {
+      "skin": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "colombia",
+   "name": "Colombia",
+   "short": "COL",
+   "country": "Colombia",
+   "flag": "colombia",
+   "primary_color": "#FCD116",
+   "secondary_color": "#003893",
+   "formation": "4-2-3-1",
+   "kit": {
+    "shorts_color": "#003893",
+    "socks_color": "#FFFFFF",
+    "trim_color": "#CE1126",
+    "number_color": "#003893"
+   },
+   "players": [
+    {
+     "name": "Esteban Carabalí",
+     "number": 1,
+     "position": "GK",
+     "rating": 75,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Julián Vargas",
+     "number": 2,
+     "position": "RB",
+     "rating": 79,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Cristian Murcia",
+     "number": 4,
+     "position": "CB",
+     "rating": 80,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Yeison Valoyes",
+     "number": 5,
+     "position": "CB",
+     "rating": 79,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Mauricio Ramírez",
+     "number": 3,
+     "position": "LB",
+     "rating": 74,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Jaime Ocampo",
+     "number": 6,
+     "position": "DM",
+     "rating": 75,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Kevin Lozano",
+     "number": 8,
+     "position": "CM",
+     "rating": 77,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Alejandro Angulo",
+     "number": 7,
+     "position": "RW",
+     "rating": 86,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Brayan Salazar",
+     "number": 10,
+     "position": "AM",
+     "rating": 76,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Camilo Velásquez",
+     "number": 11,
+     "position": "LW",
+     "rating": 76,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Wílder Zuluaga",
+     "number": 9,
+     "position": "ST",
+     "rating": 74,
+     "look": {
+      "skin": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "marruecos",
+   "name": "Marruecos",
+   "short": "MAR",
+   "country": "Marruecos",
+   "flag": "marruecos",
+   "primary_color": "#C1272D",
+   "secondary_color": "#006233",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#006233",
+    "socks_color": "#C1272D",
+    "trim_color": "#006233"
+   },
+   "players": [
+    {
+     "name": "Adil Jaidi",
+     "number": 1,
+     "position": "GK",
+     "rating": 74,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Soufiane Bouziane",
+     "number": 2,
+     "position": "RB",
+     "rating": 80,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Zakaria Benali",
+     "number": 4,
+     "position": "CB",
+     "rating": 81,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Saad El Fassi",
+     "number": 5,
+     "position": "CB",
+     "rating": 74,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Mehdi El Mansouri",
+     "number": 3,
+     "position": "LB",
+     "rating": 81,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Yahya Belkadi",
+     "number": 6,
+     "position": "DM",
+     "rating": 81,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Reda Moutaouakil",
+     "number": 8,
+     "position": "CM",
+     "rating": 87,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Karim Tahiri",
+     "number": 14,
+     "position": "CM",
+     "rating": 79,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Omar Lamrabet",
+     "number": 7,
+     "position": "RW",
+     "rating": 81,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Mohamed Bouzid",
+     "number": 11,
+     "position": "LW",
+     "rating": 81,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Hamza Bensaid",
+     "number": 9,
+     "position": "ST",
+     "rating": 81,
+     "look": {
+      "skin": 3
+     }
+    }
+   ]
+  },
+  {
+   "id": "senegal",
+   "name": "Senegal",
+   "short": "SEN",
+   "country": "Senegal",
+   "flag": "senegal",
+   "primary_color": "#FFFFFF",
+   "secondary_color": "#00853F",
+   "formation": "4-4-2",
+   "kit": {
+    "shorts_color": "#FFFFFF",
+    "socks_color": "#FFFFFF",
+    "trim_color": "#00853F",
+    "number_color": "#00853F"
+   },
+   "players": [
+    {
+     "name": "Omar Ngom",
+     "number": 1,
+     "position": "GK",
+     "rating": 73,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Moussa Mbodj",
+     "number": 2,
+     "position": "RB",
+     "rating": 73,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Insa Thiam",
+     "number": 4,
+     "position": "CB",
+     "rating": 74,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Saliou Ndao",
+     "number": 5,
+     "position": "CB",
+     "rating": 74,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Babacar Tall",
+     "number": 3,
+     "position": "LB",
+     "rating": 78,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Djibril Mbengue",
+     "number": 7,
+     "position": "RM",
+     "rating": 79,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Aliou Wade",
+     "number": 8,
+     "position": "CM",
+     "rating": 73,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Malick Gaye",
+     "number": 14,
+     "position": "CM",
+     "rating": 79,
+     "look": {
+      "skin": 5
+     }
+    },
+    {
+     "name": "Khalifa Faty",
+     "number": 11,
+     "position": "LM",
+     "rating": 78,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Seydou Kébé",
+     "number": 9,
+     "position": "ST",
+     "rating": 80,
+     "look": {
+      "skin": 4
+     }
+    },
+    {
+     "name": "Abdoulaye Sylla",
+     "number": 10,
+     "position": "ST",
+     "rating": 80,
+     "look": {
+      "skin": 5
+     }
+    }
+   ]
+  },
+  {
+   "id": "mexico",
+   "name": "México",
+   "short": "MEX",
+   "country": "México",
+   "flag": "mexico",
+   "primary_color": "#006847",
+   "secondary_color": "#FFFFFF",
+   "formation": "4-3-3",
+   "kit": {
+    "shorts_color": "#FFFFFF",
+    "socks_color": "#CE1126",
+    "trim_color": "#CE1126"
+   },
+   "players": [
+    {
+     "name": "Rodolfo Esquivel",
+     "number": 1,
+     "position": "GK",
+     "rating": 80,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Juan Castillo",
+     "number": 2,
+     "position": "RB",
+     "rating": 77,
+     "look": {
+      "skin": 2
+     }
+    },
+    {
+     "name": "Miguel Delgado",
+     "number": 4,
+     "position": "CB",
+     "rating": 78,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Carlos Aguilar",
+     "number": 5,
+     "position": "CB",
+     "rating": 73,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Eduardo Gómez",
+     "number": 3,
+     "position": "LB",
+     "rating": 75,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Santiago Mejía",
+     "number": 6,
+     "position": "DM",
+     "rating": 77,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Fernando Ibarra",
+     "number": 8,
+     "position": "CM",
+     "rating": 73,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "Rafael Rojas",
+     "number": 14,
+     "position": "CM",
+     "rating": 82,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Jonathan Ortega",
+     "number": 7,
+     "position": "RW",
+     "rating": 74,
+     "look": {
+      "skin": 1
+     }
+    },
+    {
+     "name": "Alan Moreno",
+     "number": 11,
+     "position": "LW",
+     "rating": 76,
+     "look": {
+      "skin": 3
+     }
+    },
+    {
+     "name": "César Estrada",
+     "number": 9,
+     "position": "ST",
+     "rating": 79,
+     "look": {
+      "skin": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "japon",
+   "name": "Japón",
+   "short": "JPN",
+   "country": "Japón",
+   "flag": "japon",
+   "primary_color": "#1B2F6E",
+   "secondary_color": "#FFFFFF",
+   "formation": "4-2-3-1",
+   "kit": {
+    "shorts_color": "#FFFFFF",
+    "socks_color": "#1B2F6E",
+    "trim_color": "#C8102E"
+   },
+   "players": [
+    {
+     "name": "Tatsuya Kudo",
+     "number": 1,
+     "position": "GK",
+     "rating": 76,
+     "look": {
+      "skin": 2,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Kaito Shimizu",
+     "number": 2,
+     "position": "RB",
+     "rating": 74,
+     "look": {
+      "skin": 0,
+      "hair_color": "#1a120b"
+     }
+    },
+    {
+     "name": "Shun Miyazaki",
+     "number": 4,
+     "position": "CB",
+     "rating": 73,
+     "look": {
+      "skin": 0,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Naoki Ishikawa",
+     "number": 5,
+     "position": "CB",
+     "rating": 77,
+     "look": {
+      "skin": 1,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Masato Takeuchi",
+     "number": 3,
+     "position": "LB",
+     "rating": 79,
+     "look": {
+      "skin": 1,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Sota Ishida",
+     "number": 6,
+     "position": "DM",
+     "rating": 74,
+     "look": {
+      "skin": 1,
+      "hair_color": "#1a120b"
+     }
+    },
+    {
+     "name": "Ayumu Nishimura",
+     "number": 8,
+     "position": "CM",
+     "rating": 73,
+     "look": {
+      "skin": 0,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Keita Yamamoto",
+     "number": 7,
+     "position": "RW",
+     "rating": 85,
+     "look": {
+      "skin": 1,
+      "hair_color": "#1a120b"
+     }
+    },
+    {
+     "name": "Yuma Matsuda",
+     "number": 10,
+     "position": "AM",
+     "rating": 76,
+     "look": {
+      "skin": 1,
+      "hair_color": "#0a0908"
+     }
+    },
+    {
+     "name": "Akira Sasaki",
+     "number": 11,
+     "position": "LW",
+     "rating": 73,
+     "look": {
+      "skin": 1,
+      "hair_color": "#100c09"
+     }
+    },
+    {
+     "name": "Kenta Fujii",
+     "number": 9,
+     "position": "ST",
+     "rating": 72,
+     "look": {
+      "skin": 2,
+      "hair_color": "#0a0908"
+     }
+    }
+   ]
+  }
+ ]
+}
